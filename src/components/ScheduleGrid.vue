@@ -25,6 +25,12 @@
             {{ block.meetings[0].slot.location || block.meetings[0].course.location }}
           </text>
         </button>
+        <button v-for="entry in day.events" :key="entry.event.id" class="event-overlay"
+          :style="{ top: `${entry.top}%`, height: `${entry.height}%`, borderColor: entry.event.color }"
+          @click="$emit('event', entry.event)">
+          <text class="course-name">{{ entry.event.title }}</text>
+          <text class="note">{{ entry.event.startTime }}–{{ entry.event.endTime }}</text>
+        </button>
       </view>
     </view>
   </view>
@@ -35,20 +41,29 @@ import { computed } from 'vue'
 import { timetableAxis, weekDate } from '../model/schedule'
 import type { ScheduleMeeting, Semester } from '../model/schedule'
 import { layoutDay } from '../model/timetable-layout'
+import { eventsOn, sectionOffset } from '../model/agenda'
+import type { ManualEvent } from '../model/agenda'
 
-const props = defineProps<{ semester: Semester; week?: number; meetings: ScheduleMeeting[]; today: number }>()
-defineEmits<{ (event: 'meetings', value: ScheduleMeeting[]): void }>()
+const props = defineProps<{ semester: Semester; week?: number; meetings: ScheduleMeeting[]; today: number; events: ManualEvent[] }>()
+defineEmits<{ (event: 'meetings', value: ScheduleMeeting[]): void; (event: 'event', value: ManualEvent): void }>()
 const weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 const axis = computed(() => timetableAxis(props.semester, props.meetings, props.week))
 const days = computed(() => weekdayLabels.map((label, index) => {
   const date = props.week === undefined ? undefined : weekDate(props.semester, props.week, index + 1)
+  const periods = axis.value
+  const events = date ? eventsOn(props.events, date).map(event => {
+    const start = sectionOffset(periods, event.startTime) / periods.length * 100
+    const end = sectionOffset(periods, event.endTime) / periods.length * 100
+    return { event, top: Math.min(98, start), height: Math.max(2, end - start) }
+  }) : []
   return {
     index,
     label,
     date: date ? `${date.getUTCMonth() + 1}/${date.getUTCDate()}` : '',
     today: date?.getTime() === props.today,
     blocks: layoutDay(props.meetings.filter(meeting => meeting.slot.dayOfWeek === index + 1), props.semester.sectionCount),
+    events,
   }
 }))
 </script>
@@ -68,7 +83,7 @@ const days = computed(() => weekdayLabels.map((label, index) => {
   box-sizing: border-box; padding: 5px 0; text-align: center; }
 .section-label { display: block; font-size: 11px; font-weight: 600; }
 .time { line-height: 1.35; }
-.periods { display: grid; background: repeating-linear-gradient(to bottom, transparent 0,
+.periods { position: relative; display: grid; background: repeating-linear-gradient(to bottom, transparent 0,
   transparent calc(var(--period-height) - 1px), var(--schedule-line) calc(var(--period-height) - 1px),
   var(--schedule-line) var(--period-height)); }
 .course { min-height: 0; min-width: 0; grid-column: 1; margin: 1px; padding: 4px 2px; border: 0;
@@ -76,6 +91,10 @@ const days = computed(() => weekdayLabels.map((label, index) => {
   overflow: hidden; text-align: left; line-height: 1.3; word-break: break-word; }
 .course::after { border: 0; }
 .course.overlap { background: var(--schedule-highlight); }
+.event-overlay { position: absolute; inset-inline: 1px; box-sizing: border-box; margin: 0; padding: 2px;
+  border: 1px solid; border-left-width: 2px; border-radius: 3px; background: var(--schedule-panel);
+  color: inherit; text-align: left; line-height: 1.1; overflow: hidden; }
+.event-overlay::after { border: 0; }
 .course-name { font-size: 11px; font-weight: 600; }
 .note { margin-top: 2px; }
 </style>

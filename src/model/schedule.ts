@@ -364,3 +364,20 @@ export function monthCalendar(backup: ScheduleBackup, semester: Semester, month:
     return { day, date, week, meetings, inMonth: true }
   })
 }
+
+export function classPeriodsOn(backup: ScheduleBackup | undefined, date: Date) {
+  const day = date.toISOString().slice(0, 10)
+  const semester = backup?.settings.semesters.find(item => day >= item.startDate && day <= item.endDate)
+  if (!semester || !backup) return []
+  const elapsed = Math.floor((date.getTime() - Date.parse(semester.startDate)) / dayMs)
+  const week = Math.floor(elapsed / 7) + 1
+  return weekMeetings(backup, semester.id, week).flatMap(({ course, slot }) => {
+    if (slot.dayOfWeek !== elapsed % 7 + 1 || slot.classSections[slot.classSections.length - 1] > semester.sectionCount) return []
+    const location = slot.location || course.location
+    return [{
+      title: course.name,
+      startTime: sectionTime(semester, location, date, slot.classSections[0]).start,
+      endTime: sectionTime(semester, location, date, slot.classSections[slot.classSections.length - 1]).end,
+    }]
+  })
+}

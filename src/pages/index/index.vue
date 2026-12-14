@@ -11,6 +11,7 @@
           </picker>
         </view>
         <view class="actions">
+          <button size="mini" @click="openAgenda">事项</button>
           <button size="mini" @click="openManagement">管理</button>
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
@@ -40,7 +41,7 @@
 
         <view class="swipe-area" @touchstart="startSwipe" @touchend="finishSwipe" @touchcancel="cancelSwipe">
           <ScheduleGrid v-if="mode !== 'month'" :semester="semester" :week="mode === 'week' ? week : undefined"
-            :meetings="meetings" :today="today" @meetings="chooseMeetings" />
+            :meetings="meetings" :today="today" :events="events" @meetings="chooseMeetings" @event="openEvent" />
           <view v-else class="month-grid">
             <text v-for="day in weekdayLabels" :key="day" class="month-heading">{{ day }}</text>
             <view v-for="cell in monthCells" :key="cell.date.getTime()" class="month-cell">
@@ -48,17 +49,22 @@
                 @click="selectDay(cell.date.getTime())">
                 <text>{{ cell.day }}</text>
                 <text v-if="cell.meetings.length" class="month-count">{{ cell.meetings.length }} 次课</text>
+                <text v-if="cell.events.length" class="month-count">{{ cell.events.length }} 项日程</text>
               </button>
             </view>
           </view>
         </view>
         <view v-if="mode === 'month' && selectedDay" class="day-agenda">
-          <text class="agenda-heading">{{ selectedDay.date.getUTCMonth() + 1 }} 月 {{ selectedDay.day }} 日课程</text>
-          <text v-if="!selectedDay.meetings.length" class="empty">当天没有课程</text>
+          <text class="agenda-heading">{{ selectedDay.date.getUTCMonth() + 1 }} 月 {{ selectedDay.day }} 日安排</text>
+          <text v-if="!selectedDay.meetings.length && !selectedDay.events.length" class="empty">当天没有安排</text>
           <button v-for="meeting in selectedDay.meetings" :key="meeting.key" class="agenda-course"
             @click="openMeeting(meeting, selectedDay.date)">
             <text>{{ meeting.course.name }}</text>
             <text class="agenda-note">第 {{ meeting.slot.classSections.join('、') }} 节 · {{ meeting.slot.location || meeting.course.location || '地点未设置' }}</text>
+          </button>
+          <button v-for="event in selectedDay.events" :key="event.id" class="agenda-course" @click="openEvent(event)">
+            <text>{{ event.title }}</text>
+            <text class="agenda-note">日程 · {{ event.startTime }}–{{ event.endTime }}</text>
           </button>
         </view>
         <text v-if="mode !== 'month' && !meetings.length" class="empty">{{ mode === 'week' ? '本周没有课程' : '该学期没有课程' }}</text>
@@ -89,6 +95,9 @@ import { currentSemesterWeek, maxBackupSize, meetingDate, monthCalendar, monthNu
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
 import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
+import { eventsOn } from '../../model/agenda'
+import type { ManualEvent } from '../../model/agenda'
+import { loadAgenda } from '../../model/agenda-storage'
 
 const backup = ref<ScheduleBackup>()
 const modes = [{ value: 'week', label: '本周' }, { value: 'all', label: '全部课程' }, { value: 'month', label: '月历' }] as const
@@ -100,6 +109,7 @@ const week = ref(1)
 const month = ref(0)
 const activeDay = ref<number>()
 const overlap = ref<ScheduleMeeting[]>([])
+const events = ref<ManualEvent[]>([])
 const status = ref('')
 const today = ref(0)
 let swipeStart: { x: number; y: number } | undefined
@@ -111,7 +121,9 @@ const meetings = computed(() => backup.value && semester.value
   : [])
 const monthBounds = computed(() => semester.value ? semesterMonthBounds(semester.value) : undefined)
 const monthCells = computed(() => mode.value === 'month' && backup.value && semester.value
-  ? monthCalendar(backup.value, semester.value, month.value)
+  ? monthCalendar(backup.value, semester.value, month.value).map(cell => ({
+    ...cell, events: cell.inMonth ? eventsOn(events.value, cell.date) : [],
+  }))
   : [])
 const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === activeDay.value)
   ?? monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === today.value)
@@ -135,10 +147,19 @@ onShow(() => {
   } catch {
     status.value = '本地课表读取失败，可以重新导入备份。'
   }
+  try {
+    events.value = loadAgenda().events
+  } catch {
+    status.value = '本地日程读取失败。'
+  }
 })
 
 function openManagement() {
   uni.navigateTo({ url: '/pages/manage/index' })
+}
+
+function openAgenda() {
+  uni.navigateTo({ url: '/pages/agenda/index' })
 }
 
 function selectSemester(index: number) {
@@ -204,6 +225,13 @@ function chooseMeetings(items: ScheduleMeeting[]) {
   if (swallowTap) return
   if (items.length === 1) openMeeting(items[0])
   else overlap.value = items
+}
+
+function openEvent(event: ManualEvent) {
+  if (swallowTap) return
+  const content = [`${event.startTime}–${event.endTime}`,
+    event.weekly ? `每周重复 · 连续${event.repeatWeeks}周` : '仅一次', event.note].filter(Boolean).join('\n')
+  uni.showModal({ title: event.title, content, showCancel: false })
 }
 
 function offerImport(text: string) {
@@ -305,7 +333,8 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
 .schedule { max-width: 980px; padding: 18px 10px 36px; margin: 0 auto; }
 .heading, .week-control, .actions { display: flex; align-items: center; }
 .heading, .week-control { justify-content: space-between; }
-.actions { gap: 6px; }
+.actions { gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+.actions button { margin: 0; padding: 0 7px; }
 .title { display: block; font-size: 27px; font-weight: 700; }
 .semester { display: block; margin-top: 4px; font-size: 13px; color: var(--schedule-muted); }
 .modes { display: flex; gap: 4px; padding: 4px; margin: 14px 0 8px; border-radius: 7px;

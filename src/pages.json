@@ -11,6 +11,12 @@
 			"style": {
 				"navigationBarTitleText": "课表管理"
 			}
+		},
+		{
+			"path": "pages/agenda/index",
+			"style": {
+				"navigationBarTitleText": "事项"
+			}
 		}
 	],
 	"globalStyle": {
