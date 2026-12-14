@@ -22,32 +22,61 @@
         </view>
       </view>
 
-      <view v-if="semester" class="week-control">
-        <button size="mini" :disabled="week <= 1" @click="week--">上一周</button>
-        <text>第 {{ week }} 周</text>
-        <button size="mini" :disabled="week >= semester.weekCount" @click="week++">下一周</button>
-      </view>
+      <template v-if="semester">
+        <view class="modes">
+          <button v-for="item in modes" :key="item.value" size="mini" :class="{ active: mode === item.value }"
+            @click="changeMode(item.value)">{{ item.label }}</button>
+        </view>
+        <view v-if="mode === 'week'" class="week-control">
+          <button size="mini" :disabled="week <= 1" @click="movePeriod(-1)">上一周</button>
+          <text>第 {{ week }} 周</text>
+          <button size="mini" :disabled="week >= semester.weekCount" @click="movePeriod(1)">下一周</button>
+        </view>
+        <view v-else-if="mode === 'month'" class="week-control">
+          <button size="mini" :disabled="month === monthBounds?.first" @click="movePeriod(-1)">上个月</button>
+          <text>{{ Math.floor(month / 12) }} 年 {{ month % 12 + 1 }} 月</text>
+          <button size="mini" :disabled="month === monthBounds?.last" @click="movePeriod(1)">下个月</button>
+        </view>
 
-      <view v-if="semester" class="week-grid">
-        <view v-for="day in days" :key="day.number" class="day-column">
-          <view class="day-heading">
-            <text>{{ day.label }}</text>
-            <text class="day-date">{{ day.date }}</text>
+        <view class="swipe-area" @touchstart="startSwipe" @touchend="finishSwipe" @touchcancel="cancelSwipe">
+          <ScheduleGrid v-if="mode !== 'month'" :semester="semester" :week="mode === 'week' ? week : undefined"
+            :meetings="meetings" :today="today" @meetings="chooseMeetings" />
+          <view v-else class="month-grid">
+            <text v-for="day in weekdayLabels" :key="day" class="month-heading">{{ day }}</text>
+            <view v-for="cell in monthCells" :key="cell.date.getTime()" class="month-cell">
+              <button v-if="cell.inMonth" class="month-day" :class="{ active: cell === selectedDay }"
+                @click="selectDay(cell.date.getTime())">
+                <text>{{ cell.day }}</text>
+                <text v-if="cell.meetings.length" class="month-count">{{ cell.meetings.length }} 次课</text>
+              </button>
+            </view>
           </view>
-          <button v-for="meeting in day.meetings" :key="meeting.key" class="course"
-            :style="{ borderColor: meeting.course.color ?? 'var(--accent)' }"
-            @click="openMeeting(meeting)">
-            <text class="sections">{{ meeting.slot.classSections.join('、') }} 节</text>
-            <text class="course-name">{{ meeting.course.name }}</text>
-            <text v-if="meeting.slot.location || meeting.course.location" class="location">
-              {{ meeting.slot.location || meeting.course.location }}
-            </text>
+        </view>
+        <view v-if="mode === 'month' && selectedDay" class="day-agenda">
+          <text class="agenda-heading">{{ selectedDay.date.getUTCMonth() + 1 }} 月 {{ selectedDay.day }} 日课程</text>
+          <text v-if="!selectedDay.meetings.length" class="empty">当天没有课程</text>
+          <button v-for="meeting in selectedDay.meetings" :key="meeting.key" class="agenda-course"
+            @click="openMeeting(meeting, selectedDay.date)">
+            <text>{{ meeting.course.name }}</text>
+            <text class="agenda-note">第 {{ meeting.slot.classSections.join('、') }} 节 · {{ meeting.slot.location || meeting.course.location || '地点未设置' }}</text>
           </button>
         </view>
-      </view>
-      <text v-if="semester && !meetings.length" class="empty">本周没有课程</text>
+        <text v-if="mode !== 'month' && !meetings.length" class="empty">{{ mode === 'week' ? '本周没有课程' : '该学期没有课程' }}</text>
+      </template>
       <text v-if="!semester" class="empty">新建学期或导入课表后可查看课程和周次。</text>
       <text v-if="status" class="status" role="status">{{ status }}</text>
+    </view>
+    <view v-if="overlap.length" class="scrim" @click="overlap = []">
+      <view class="overlap-panel" @click.stop>
+        <view class="heading">
+          <text class="agenda-heading">该时段的课程</text>
+          <button size="mini" @click="overlap = []">关闭</button>
+        </view>
+        <button v-for="meeting in overlap" :key="meeting.key" class="agenda-course" @click="openMeeting(meeting)">
+          <text>{{ meeting.course.name }}</text>
+          <text class="agenda-note">{{ meeting.slot.weekRange }} 周 · 第 {{ meeting.slot.classSections.join('、') }} 节</text>
+        </button>
+      </view>
     </view>
   </view>
 </template>
@@ -55,30 +84,42 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { currentSemesterWeek, maxBackupSize, readScheduleBackup, sectionTime, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
-import type { ScheduleBackup } from '../../model/schedule'
+import ScheduleGrid from '../../components/ScheduleGrid.vue'
+import { currentSemesterWeek, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
+  sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
+import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
 
 const backup = ref<ScheduleBackup>()
+const modes = [{ value: 'week', label: '本周' }, { value: 'all', label: '全部课程' }, { value: 'month', label: '月历' }] as const
+type ScheduleMode = typeof modes[number]['value']
+const weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+const mode = ref<ScheduleMode>('week')
 const semesterIndex = ref(0)
 const week = ref(1)
+const month = ref(0)
+const activeDay = ref<number>()
+const overlap = ref<ScheduleMeeting[]>([])
 const status = ref('')
+const today = ref(0)
+let swipeStart: { x: number; y: number } | undefined
+let swallowTap = false
 const semesters = computed(() => backup.value?.settings.semesters ?? [])
 const semester = computed(() => semesters.value[semesterIndex.value])
 const meetings = computed(() => backup.value && semester.value
-  ? weekMeetings(backup.value, semester.value.id, week.value)
+  ? weekMeetings(backup.value, semester.value.id, mode.value === 'all' ? undefined : week.value)
   : [])
-const days = computed(() => ['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((label, index) => {
-  const date = semester.value ? weekDate(semester.value, week.value, index + 1) : undefined
-  return {
-    label,
-    number: index + 1,
-    date: date ? `${date.getUTCMonth() + 1}/${date.getUTCDate()}` : '',
-    meetings: meetings.value.filter(meeting => meeting.slot.dayOfWeek === index + 1),
-  }
-}))
+const monthBounds = computed(() => semester.value ? semesterMonthBounds(semester.value) : undefined)
+const monthCells = computed(() => mode.value === 'month' && backup.value && semester.value
+  ? monthCalendar(backup.value, semester.value, month.value)
+  : [])
+const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === activeDay.value)
+  ?? monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === today.value)
+  ?? monthCells.value.find(cell => cell.inMonth))
 
 onShow(() => {
+  const now = new Date()
+  today.value = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
@@ -87,6 +128,9 @@ onShow(() => {
     else {
       semesterIndex.value = index
       week.value = Math.min(week.value, semesters.value[index].weekCount)
+      if (mode.value === 'month' && monthBounds.value) {
+        month.value = Math.max(monthBounds.value.first, Math.min(monthBounds.value.last, month.value))
+      }
     }
   } catch {
     status.value = '本地课表读取失败，可以重新导入备份。'
@@ -100,6 +144,66 @@ function openManagement() {
 function selectSemester(index: number) {
   semesterIndex.value = index
   week.value = semester.value ? currentSemesterWeek(semester.value) : 1
+  changeMode(mode.value)
+}
+
+function changeMode(next: ScheduleMode) {
+  mode.value = next
+  overlap.value = []
+  if (next === 'month' && semester.value) {
+    month.value = monthNumber(weekDate(semester.value, week.value, 1))
+    activeDay.value = undefined
+  }
+}
+
+function movePeriod(direction: number): boolean {
+  if (mode.value === 'week' && semester.value) {
+    const target = week.value + direction
+    if (target < 1 || target > semester.value.weekCount) return false
+    week.value = target
+    return true
+  }
+  if (mode.value === 'month' && monthBounds.value) {
+    const target = month.value + direction
+    if (target < monthBounds.value.first || target > monthBounds.value.last) return false
+    month.value = target
+    activeDay.value = undefined
+    return true
+  }
+  return false
+}
+
+function startSwipe(event: TouchEvent) {
+  const finger = event.touches[0]
+  swipeStart = event.touches.length === 1 && mode.value !== 'all' && finger
+    ? { x: finger.clientX, y: finger.clientY } : undefined
+}
+
+function finishSwipe(event: TouchEvent) {
+  const start = swipeStart
+  cancelSwipe()
+  const finger = event.changedTouches[0]
+  if (!start || !finger || event.touches.length) return
+  const dx = finger.clientX - start.x
+  const dy = finger.clientY - start.y
+  if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4 && movePeriod(dx < 0 ? 1 : -1)) {
+    swallowTap = true
+    setTimeout(() => { swallowTap = false }, 250)
+  }
+}
+
+function cancelSwipe() {
+  swipeStart = undefined
+}
+
+function selectDay(day: number) {
+  if (!swallowTap) activeDay.value = day
+}
+
+function chooseMeetings(items: ScheduleMeeting[]) {
+  if (swallowTap) return
+  if (items.length === 1) openMeeting(items[0])
+  else overlap.value = items
 }
 
 function offerImport(text: string) {
@@ -173,11 +277,13 @@ function scanBackup() {
 }
 // #endif
 
-function openMeeting({ course, slot }: ReturnType<typeof weekMeetings>[number]) {
+function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
   const selected = semester.value
   if (!selected) return
+  const { course, slot } = meeting
+  overlap.value = []
   const location = slot.location || course.location
-  const date = weekDate(selected, week.value, slot.dayOfWeek)
+  const date = dateOverride ?? meetingDate(selected, meeting, mode.value === 'week' ? week.value : undefined)
   const times = slot.classSections.map(section => sectionTime(selected, location, date, section))
   const lines = [
     `第 ${slot.weekRange} 周${slot.repeatRule ? `（${slot.repeatRule}）` : ''} · 第 ${slot.classSections.join('、')} 节`,
@@ -191,29 +297,41 @@ function openMeeting({ course, slot }: ReturnType<typeof weekMeetings>[number]) 
 </script>
 
 <style scoped>
-.screen { min-height: 100vh; background: #f5f7fb; color: #18263b; }
-.screen.dark { background: #111827; color: #ecf2ff; }
+.screen { --schedule-panel: #fff; --schedule-line: #dce5f0; --schedule-muted: #52627c;
+  --schedule-course: #eaf2fb; --schedule-highlight: #dfeeff;
+  min-height: 100vh; background: #f5f7fb; color: #18263b; }
+.screen.dark { --schedule-panel: #1a2435; --schedule-line: #35445a; --schedule-muted: #aabbd5;
+  --schedule-course: #28374c; --schedule-highlight: #34445e; background: #111827; color: #ecf2ff; }
 .schedule { max-width: 980px; padding: 18px 10px 36px; margin: 0 auto; }
 .heading, .week-control, .actions { display: flex; align-items: center; }
 .heading, .week-control { justify-content: space-between; }
 .actions { gap: 6px; }
 .title { display: block; font-size: 27px; font-weight: 700; }
-.semester { display: block; margin-top: 4px; font-size: 13px; color: #586982; }
-.week-control { margin-top: 16px; margin-bottom: 12px; font-weight: 600; }
-.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-.day-column { min-width: 0; min-height: 125px; border-radius: 6px; background: #fff; }
-.day-heading { padding: 8px 0; text-align: center; font-size: 12px; font-weight: 600; }
-.day-date { display: block; color: #52627c; font-size: 10px; margin-top: 3px; }
-.course { display: block; width: 100%; box-sizing: border-box; border: 0; border-left: 2px solid;
-  border-radius: 4px; margin: 0 0 4px; padding: 5px 3px; background: #eef3fa; color: inherit;
-  line-height: 1.35; text-align: left; word-break: break-word; }
-.course::after { border: 0; }
-.sections, .course-name, .location { display: block; }
-.sections, .location { font-size: 10px; color: #52627c; }
-.course-name { font-size: 12px; font-weight: 600; }
-.dark .day-column { background: #1a2435; }
-.dark .course { background: #28374c; }
-.dark .day-date, .dark .semester, .dark .sections, .dark .location { color: #aabbd5; }
+.semester { display: block; margin-top: 4px; font-size: 13px; color: var(--schedule-muted); }
+.modes { display: flex; gap: 4px; padding: 4px; margin: 14px 0 8px; border-radius: 7px;
+  background: var(--schedule-panel); }
+.modes button { flex: 1; margin: 0; color: inherit; background: transparent; padding: 0 4px; }
+.modes button::after, .month-day::after, .agenda-course::after { border: 0; }
+.modes button.active, .month-day.active { background: var(--schedule-highlight); }
+.week-control { margin: 8px 0; font-size: 14px; font-weight: 600; }
+.swipe-area { touch-action: pan-y; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--schedule-panel); border-radius: 8px; overflow: hidden; }
+.month-heading { padding: 9px 0; text-align: center; font-size: 12px; font-weight: 600; }
+.month-cell { min-width: 0; height: 52px; border-top: 1px solid var(--schedule-line); }
+.month-day { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 100%; height: 100%; padding: 0; border-radius: 4px; line-height: 1.3;
+  font-size: 13px; color: inherit; background: transparent; }
+.month-count { margin-top: 3px; color: var(--schedule-muted); font-size: 9px; }
+.day-agenda { margin-top: 12px; border-radius: 8px; padding: 12px; background: var(--schedule-panel); }
+.agenda-heading { display: block; font-size: 14px; font-weight: 600; }
+.agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;
+  text-align: left; line-height: 1.35; font-size: 13px; }
+.agenda-note { display: block; margin-top: 3px; color: var(--schedule-muted); font-size: 11px; }
+.scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+  padding: 14px; background: #0f172a80; }
+.overlap-panel { width: 100%; max-width: 420px; max-height: 70vh; overflow-y: auto;
+  border-radius: 10px; background: var(--schedule-panel); padding: 14px; }
 .empty, .status { display: block; margin-top: 14px; font-size: 13px; }
 .empty { text-align: center; }
 </style>

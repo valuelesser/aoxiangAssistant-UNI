@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
-import { currentSemesterWeek, deleteSemester, readScheduleBackup, saveSemester, sectionTime, validateSlot, weekDate, weekMeetings, writeScheduleBackup } from '../src/model/schedule.ts'
+import { currentSemesterWeek, deleteSemester, monthCalendar, monthNumber, readScheduleBackup, saveSemester, sectionTime,
+  semesterMonthBounds, timetableAxis, validateSlot, weekDate, weekMeetings, writeScheduleBackup } from '../src/model/schedule.ts'
+import { layoutDay } from '../src/model/timetable-layout.ts'
 
 const backup = {
   courses: [{
@@ -76,4 +78,42 @@ test('validates manually entered periods and applies custom and seasonal campus 
   assert.equal(sectionTime(custom, '长安校区', new Date('2026-05-03'), 1).start, '08:15')
   assert.equal(sectionTime(custom, '友谊校区', new Date('2026-09-30'), 7).start, '14:30')
   assert.equal(sectionTime(custom, '友谊校区', new Date('2026-10-01'), 7).start, '14:00')
+})
+
+test('aligns joined neighboring periods, preserves gaps, and exposes every overlapping course', () => {
+  const schedule = readScheduleBackup(json)
+  const course = schedule.courses[0]
+  const original = course.timeSlots[0]
+  schedule.courses = [
+    { ...course, timeSlots: [{ ...original, classSections: [1, 3] }, { ...original, classSections: [2, 5] }] },
+    { ...course, id: 'physics', name: '大学物理', timeSlots: [{ ...original, classSections: [2, 3] }] },
+  ]
+  const blocks = layoutDay(weekMeetings(schedule, course.semesterId, 1), 13)
+  assert.deepEqual(blocks.map(block => [block.start, block.end]), [[1, 3], [5, 5]])
+  assert.deepEqual(blocks[0].meetings.map(meeting => meeting.slot.classSections), [[1, 2, 3], [2, 3]])
+  assert.deepEqual(blocks[0].meetings.map(meeting => meeting.course.name), ['高等数学', '大学物理'])
+  assert.deepEqual(schedule.courses[0].timeSlots[0].classSections, [1, 3])
+})
+
+test('builds a Monday-first month calendar and picks meetings by the actual semester week', () => {
+  const schedule = readScheduleBackup(json)
+  const semester = schedule.settings.semesters[0]
+  const september = monthNumber(new Date('2026-09-08'))
+  const calendar = monthCalendar(schedule, semester, september)
+  assert.equal(calendar[0].inMonth, false)
+  assert.equal(calendar[0].date.toISOString().slice(0, 10), '2026-08-31')
+  assert.equal(calendar.find(day => day.day === 7 && day.inMonth).meetings.length, 0)
+  assert.equal(calendar.find(day => day.day === 11 && day.inMonth).meetings[0].slot.location, '友谊校区')
+  assert.equal(calendar.find(day => day.day === 14 && day.inMonth).meetings[0].course.name, '高等数学')
+  assert.equal(semesterMonthBounds(semester).first, september - 1)
+})
+
+test('switches the weekly axis only when all meetings use Friendship campus', () => {
+  const schedule = readScheduleBackup(json)
+  const semester = schedule.settings.semesters[0]
+  const axis = (week) => timetableAxis(semester, weekMeetings(schedule, semester.id, week), week)
+  assert.equal(axis(1)[0].start, '08:30')
+  assert.equal(axis(2)[0].start, '08:00')
+  assert.equal(axis(2)[6].start, '14:30')
+  assert.equal(axis(6)[0].start, '08:30')
 })

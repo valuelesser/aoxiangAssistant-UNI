@@ -305,12 +305,62 @@ function meetsInWeek(slot: TimeSlot, week: number): boolean {
   })
 }
 
-export function weekMeetings(backup: ScheduleBackup, semesterId: string, week: number) {
+export function weekMeetings(backup: ScheduleBackup, semesterId: string, week?: number) {
   return backup.courses.flatMap((course, courseIndex) => {
     if (course.semesterId !== semesterId) return []
-    return course.timeSlots.flatMap((slot, slotIndex) => meetsInWeek(slot, week)
+    return course.timeSlots.flatMap((slot, slotIndex) => (week === undefined || meetsInWeek(slot, week))
       ? [{ course, slot, key: `${courseIndex}-${slotIndex}` }]
       : [])
   }).sort((left, right) => left.slot.dayOfWeek - right.slot.dayOfWeek
     || left.slot.classSections[0] - right.slot.classSections[0])
+}
+
+export type ScheduleMeeting = ReturnType<typeof weekMeetings>[number]
+
+export function meetingDate(semester: Semester, meeting: ScheduleMeeting, week?: number): Date {
+  if (week !== undefined) return weekDate(semester, week, meeting.slot.dayOfWeek)
+  for (let candidate = 1; candidate <= semester.weekCount; candidate++) {
+    if (meetsInWeek(meeting.slot, candidate)) return weekDate(semester, candidate, meeting.slot.dayOfWeek)
+  }
+  return weekDate(semester, 1, meeting.slot.dayOfWeek)
+}
+
+export function timetableAxis(semester: Semester, meetings: ScheduleMeeting[], week?: number) {
+  const friendshipOnly = meetings.length > 0 && meetings.every(({ course, slot }) =>
+    (slot.location || course.location)?.includes('友谊'))
+  const firstDate = friendshipOnly
+    ? new Date(meetings.reduce((earliest, meeting) =>
+      Math.min(earliest, meetingDate(semester, meeting, week).getTime()), Infinity))
+    : weekDate(semester, week ?? 1, 1)
+  return Array.from({ length: semester.sectionCount }, (_, index) => ({
+    section: index + 1,
+    ...sectionTime(semester, friendshipOnly ? '友谊' : null, firstDate, index + 1),
+  }))
+}
+
+export function monthNumber(date: Date): number {
+  return date.getUTCFullYear() * 12 + date.getUTCMonth()
+}
+
+export function semesterMonthBounds(semester: Semester) {
+  return { first: monthNumber(weekDate(semester, 1, 1)), last: monthNumber(weekDate(semester, semester.weekCount, 7)) }
+}
+
+export function monthCalendar(backup: ScheduleBackup, semester: Semester, month: number) {
+  const first = Date.UTC(Math.floor(month / 12), month % 12, 1)
+  const days = new Date(Date.UTC(Math.floor(month / 12), month % 12 + 1, 0)).getUTCDate()
+  const leading = (new Date(first).getUTCDay() + 6) % 7
+  const start = Date.parse(semester.startDate)
+  const weeks = new Map<number, ScheduleMeeting[]>()
+  return Array.from({ length: Math.ceil((days + leading) / 7) * 7 }, (_, index) => {
+    const day = index - leading + 1
+    const date = new Date(first + (day - 1) * dayMs)
+    const elapsed = Math.round((date.getTime() - start) / dayMs)
+    const week = Math.floor(elapsed / 7) + 1
+    if (day < 1 || day > days) return { day, date, week, meetings: [], inMonth: false }
+    if (week < 1 || week > semester.weekCount) return { day, date, week, meetings: [], inMonth: true }
+    if (!weeks.has(week)) weeks.set(week, weekMeetings(backup, semester.id, week))
+    const meetings = (weeks.get(week) ?? []).filter(meeting => meeting.slot.dayOfWeek === elapsed % 7 + 1)
+    return { day, date, week, meetings, inMonth: true }
+  })
 }
