@@ -13,6 +13,9 @@
         <view class="actions">
           <button size="mini" @click="openAgenda">事项</button>
           <button size="mini" @click="openManagement">管理</button>
+          <!-- #ifdef APP-PLUS -->
+          <button size="mini" :disabled="syncing" @click="syncPortal">同步</button>
+          <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
           <button v-if="backup" size="mini" @click="exportBackup">导出</button>
@@ -91,13 +94,17 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
-import { currentSemesterWeek, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
+import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
 import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
 import { eventsOn } from '../../model/agenda'
 import type { ManualEvent } from '../../model/agenda'
 import { loadAgenda } from '../../model/agenda-storage'
+// #ifdef APP-PLUS
+import { openPortalSchedule } from '../../model/portal-app'
+import { mergePortalSchedule } from '../../model/portal-schedule'
+// #endif
 
 const backup = ref<ScheduleBackup>()
 const modes = [{ value: 'week', label: '本周' }, { value: 'all', label: '全部课程' }, { value: 'month', label: '月历' }] as const
@@ -111,6 +118,9 @@ const activeDay = ref<number>()
 const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
 const status = ref('')
+// #ifdef APP-PLUS
+const syncing = ref(false)
+// #endif
 const today = ref(0)
 let swipeStart: { x: number; y: number } | undefined
 let swallowTap = false
@@ -261,6 +271,35 @@ function offerImport(text: string) {
     save()
   }
 }
+
+// #ifdef APP-PLUS
+async function syncPortal() {
+  if (syncing.value) return
+  syncing.value = true
+  status.value = ''
+  try {
+    const result = await openPortalSchedule()
+    if (!result) return
+    uni.showModal({ title: '保存教务课表', content: `已读取「${result.semester.name}」${result.courses.length} 门课程。继续会更新该学期之前同步的课程。`,
+      success: response => {
+        if (!response.confirm) return
+        try {
+          const next = mergePortalSchedule(loadSchedule() ?? emptySchedule(), result)
+          persistSchedule(next)
+          backup.value = next
+          selectSemester(semesters.value.findIndex(item => item.id === result.semester.id))
+          status.value = `已更新 ${result.courses.length} 门课程。`
+        } catch {
+          status.value = '课表保存失败，本地课表未更新。'
+        }
+      } })
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : '教务同步失败，本地课表未更新。'
+  } finally {
+    syncing.value = false
+  }
+}
+// #endif
 
 // #ifdef H5
 function chooseBackup() {
