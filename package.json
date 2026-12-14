@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
+    "test": "node --test tests/*.test.mjs",
     "dev:custom": "uni -p",
     "dev:h5": "uni",
     "dev:h5:ssr": "uni --ssr",
@@ -54,6 +55,7 @@
     "@dcloudio/uni-mp-weixin": "3.0.0-5030920261208003",
     "@dcloudio/uni-mp-xhs": "3.0.0-5030920261208003",
     "@dcloudio/uni-quickapp-webview": "3.0.0-5030920261208003",
+    "fflate": "0.8.4",
     "vue": "^3.4.21",
     "vue-i18n": "^9.1.9"
   },
@@ -63,8 +65,8 @@
     "@dcloudio/uni-cli-shared": "3.0.0-5030920261208003",
     "@dcloudio/uni-stacktracey": "3.0.0-5030920261208003",
     "@dcloudio/vite-plugin-uni": "3.0.0-5030920261208003",
-    "@vue/tsconfig": "^0.1.3",
     "@vue/runtime-core": "^3.4.21",
+    "@vue/tsconfig": "^0.1.3",
     "typescript": "^4.9.4",
     "vite": "5.2.8",
     "vue-tsc": "^1.0.24"
