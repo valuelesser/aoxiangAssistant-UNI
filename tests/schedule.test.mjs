@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
-import { currentSemesterWeek, readScheduleBackup, weekDate, weekMeetings, writeScheduleBackup } from '../src/model/schedule.ts'
+import { currentSemesterWeek, deleteSemester, readScheduleBackup, saveSemester, sectionTime, validateSlot, weekDate, weekMeetings, writeScheduleBackup } from '../src/model/schedule.ts'
 
 const backup = {
   courses: [{
@@ -43,4 +43,37 @@ test('rejects broken references, unsupported QR versions and oversized gzip clai
   const invalid = gzipSync(json)
   invalid.writeUInt32LE(0xffffffff, invalid.length - 4)
   assert.throws(() => readScheduleBackup(`aoxiang-schedule:v1:${invalid.toString('base64')}`))
+})
+
+test('updates a semester atomically, preserves disjoint week ranges and cascades a semester deletion', () => {
+  const schedule = readScheduleBackup(json)
+  const original = schedule.settings.semesters[0]
+  assert.throws(() => saveSemester(schedule, { ...original, id: 'overlap' }), /重叠/)
+  const shortened = saveSemester(schedule, { ...original, weekCount: 5, sectionCount: 2 })
+  assert.equal(shortened.settings.semesters[0].endDate, '2026-10-04')
+  assert.equal(shortened.courses[0].timeSlots[0].weekRange, '1-3,5')
+  assert.equal(shortened.courses[0].timeSlots.length, 1)
+  assert.equal(schedule.courses[0].timeSlots.length, 2)
+  const importedLateCourse = { ...shortened, courses: [{ ...shortened.courses[0],
+    timeSlots: [{ ...shortened.courses[0].timeSlots[0], weekRange: '5' }] }] }
+  const noMeetings = saveSemester(importedLateCourse, { ...original, sectionCount: 2, weekCount: 1 })
+  assert.equal(noMeetings.courses[0].timeSlots.length, 0)
+  const local = readScheduleBackup(writeScheduleBackup(noMeetings), true)
+  assert.deepEqual(local.courses[0].timeSlots, [])
+  assert.deepEqual(deleteSemester(shortened, 'autumn'), {
+    courses: [], settings: { ...shortened.settings, semesters: [] },
+  })
+})
+
+test('validates manually entered periods and applies custom and seasonal campus times', () => {
+  const schedule = readScheduleBackup(json)
+  const semester = schedule.settings.semesters[0]
+  const slot = schedule.courses[0].timeSlots[0]
+  assert.throws(() => validateSlot({ ...slot, weekRange: '1,19' }, semester), /周次/)
+  assert.throws(() => validateSlot({ ...slot, classSections: [14] }, semester), /节次/)
+  assert.equal(validateSlot({ ...slot, weekRange: '1 - 2， 5' }, semester).weekRange, '1-2,5')
+  const custom = { ...semester, sectionTimes: [{ start: '08:15', end: '09:00' }] }
+  assert.equal(sectionTime(custom, '长安校区', new Date('2026-05-03'), 1).start, '08:15')
+  assert.equal(sectionTime(custom, '友谊校区', new Date('2026-09-30'), 7).start, '14:30')
+  assert.equal(sectionTime(custom, '友谊校区', new Date('2026-10-01'), 7).start, '14:00')
 })

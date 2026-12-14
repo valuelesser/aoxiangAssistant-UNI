@@ -11,6 +11,7 @@
           </picker>
         </view>
         <view class="actions">
+          <button size="mini" @click="openManagement">管理</button>
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
           <button v-if="backup" size="mini" @click="exportBackup">导出</button>
@@ -45,7 +46,7 @@
         </view>
       </view>
       <text v-if="semester && !meetings.length" class="empty">本周没有课程</text>
-      <text v-if="!semester" class="empty">导入课表后可查看课程和周次。</text>
+      <text v-if="!semester" class="empty">新建学期或导入课表后可查看课程和周次。</text>
       <text v-if="status" class="status" role="status">{{ status }}</text>
     </view>
   </view>
@@ -53,10 +54,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { currentSemesterWeek, maxBackupSize, readScheduleBackup, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
+import { onShow } from '@dcloudio/uni-app'
+import { currentSemesterWeek, maxBackupSize, readScheduleBackup, sectionTime, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
 import type { ScheduleBackup } from '../../model/schedule'
+import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
 
-const storageKey = 'schedule-backup-v1'
 const backup = ref<ScheduleBackup>()
 const semesterIndex = ref(0)
 const week = ref(1)
@@ -76,14 +78,23 @@ const days = computed(() => ['周一', '周二', '周三', '周四', '周五', '
   }
 }))
 
-try {
-  const saved = uni.getStorageSync(storageKey)
-  if (typeof saved === 'string' && saved) {
-    backup.value = readScheduleBackup(saved)
-    selectSemester(0)
+onShow(() => {
+  try {
+    const lastSemesterId = semester.value?.id
+    backup.value = loadSchedule()
+    const index = semesters.value.findIndex(item => item.id === lastSemesterId)
+    if (index === -1) selectSemester(0)
+    else {
+      semesterIndex.value = index
+      week.value = Math.min(week.value, semesters.value[index].weekCount)
+    }
+  } catch {
+    status.value = '本地课表读取失败，可以重新导入备份。'
   }
-} catch {
-  status.value = '本地课表读取失败，可以重新导入备份。'
+})
+
+function openManagement() {
+  uni.navigateTo({ url: '/pages/manage/index' })
 }
 
 function selectSemester(index: number) {
@@ -93,10 +104,8 @@ function selectSemester(index: number) {
 
 function offerImport(text: string) {
   let parsed: ScheduleBackup
-  let serialized: string
   try {
     parsed = readScheduleBackup(text)
-    serialized = writeScheduleBackup(parsed)
   } catch {
     status.value = '无法识别课表备份，请检查文件或二维码。'
     return
@@ -104,7 +113,7 @@ function offerImport(text: string) {
 
   const save = () => {
     try {
-      uni.setStorageSync(storageKey, serialized)
+      persistSchedule(parsed)
       backup.value = parsed
       selectSemester(0)
       status.value = `已导入 ${parsed.settings.semesters.length} 个学期、${parsed.courses.length} 门课程。`
@@ -165,9 +174,15 @@ function scanBackup() {
 // #endif
 
 function openMeeting({ course, slot }: ReturnType<typeof weekMeetings>[number]) {
+  const selected = semester.value
+  if (!selected) return
+  const location = slot.location || course.location
+  const date = weekDate(selected, week.value, slot.dayOfWeek)
+  const times = slot.classSections.map(section => sectionTime(selected, location, date, section))
   const lines = [
     `第 ${slot.weekRange} 周${slot.repeatRule ? `（${slot.repeatRule}）` : ''} · 第 ${slot.classSections.join('、')} 节`,
-    slot.location || course.location,
+    times.map(time => `${time.start}–${time.end}`).join('、'),
+    location,
     slot.teacher || course.teacher,
     course.notes,
   ].filter(Boolean)

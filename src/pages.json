@@ -5,6 +5,12 @@
 			"style": {
 				"navigationBarTitleText": "翱翔助手"
 			}
+		},
+		{
+			"path": "pages/manage/index",
+			"style": {
+				"navigationBarTitleText": "课表管理"
+			}
 		}
 	],
 	"globalStyle": {

@@ -4,6 +4,15 @@ const dayMs = 86_400_000
 const qrPrefix = 'aoxiang-schedule:'
 export const maxBackupSize = 4 * 1024 * 1024
 
+const defaultTimes = ['08:30-09:15', '09:25-10:10', '10:30-11:15', '11:25-12:10', '12:20-13:05',
+  '13:05-13:50', '14:00-14:45', '14:55-15:40', '16:00-16:45', '16:55-17:40', '19:00-19:45',
+  '19:55-20:40', '20:40-21:25']
+const friendshipMorning = ['08:00-08:50', '09:00-09:50', '10:10-11:00', '11:10-12:00', '12:20-13:05', '13:05-13:50']
+const friendshipSummer = friendshipMorning.concat(['14:30-15:20', '15:30-16:20', '16:40-17:30', '17:40-18:30',
+  '19:30-20:20', '20:30-21:20', '21:30-22:20'])
+const friendshipWinter = friendshipMorning.concat(['14:00-14:50', '15:00-15:50', '16:10-17:00', '17:10-18:00',
+  '19:00-19:50', '20:00-20:50', '21:00-21:50'])
+
 export interface Semester {
   id: string
   name: string
@@ -115,7 +124,7 @@ function parseSlot(value: unknown): TimeSlot {
   }
 }
 
-function parseCourse(value: unknown, index: number, semesterIds: Set<string>): Course {
+function parseCourse(value: unknown, index: number, semesterIds: Set<string>, local: boolean): Course {
   const raw = object(value)
   const semesterId = label(raw.semesterId)
   if (!semesterId || !semesterIds.has(semesterId)) throw new Error('课程引用了不存在的学期')
@@ -131,7 +140,7 @@ function parseCourse(value: unknown, index: number, semesterIds: Set<string>): C
     assessmentMethod: assessment && ['考试', '考察', 'PnP'].includes(assessment) ? assessment : null,
     notes: label(raw.notes),
     color: color(raw.color),
-    timeSlots: Array.isArray(raw.timeSlots) && raw.timeSlots.length
+    timeSlots: Array.isArray(raw.timeSlots) && (raw.timeSlots.length || local)
       ? raw.timeSlots.map(parseSlot)
       : [parseSlot({ classSections: [1, 2] })],
   }
@@ -164,7 +173,7 @@ function decodeQr(text: string): string {
   return strFromU8(gunzipSync(bytes))
 }
 
-export function readScheduleBackup(input: string): ScheduleBackup {
+export function readScheduleBackup(input: string, local = false): ScheduleBackup {
   if (input.length > maxBackupSize) throw new Error('课表数据超出容量')
   const text = input.replace(/^\uFEFF/, '').trim()
   const parsed = object(JSON.parse(text.startsWith(qrPrefix) ? decodeQr(text) : text))
@@ -176,7 +185,7 @@ export function readScheduleBackup(input: string): ScheduleBackup {
   const ids = new Set(semesters.map(semester => semester.id))
   if (ids.size !== semesters.length) throw new Error('备份包含重复的学期标识')
   return {
-    courses: parsed.courses.map((value, index) => parseCourse(value, index, ids)),
+    courses: parsed.courses.map((value, index) => parseCourse(value, index, ids, local)),
     settings: { semesters, themeColor: color(settings.themeColor) ?? '#2F80ED', darkMode: settings.darkMode === true },
   }
 }
@@ -187,8 +196,98 @@ export function writeScheduleBackup(backup: ScheduleBackup): string {
   return text
 }
 
+export function emptySchedule(): ScheduleBackup {
+  return { courses: [], settings: { semesters: [], themeColor: '#2F80ED', darkMode: false } }
+}
+
+function weekBounds(part: string): [number, number] | undefined {
+  const match = part.trim().match(/^(\d+)\s*(?:-\s*(\d+))?$/)
+  if (match) return [Number(match[1]), Number(match[2] ?? match[1])]
+}
+
+function fitWeekRange(range: string, max: number): string {
+  return range.split(',').flatMap(part => {
+    const bounds = weekBounds(part)
+    if (!bounds) return []
+    const start = Math.max(1, bounds[0])
+    const end = Math.min(max, bounds[1])
+    if (start > end) return []
+    return [start === end ? String(start) : `${start}-${end}`]
+  }).join(',')
+}
+
+export function saveSemester(
+  backup: ScheduleBackup,
+  input: Pick<Semester, 'id' | 'name' | 'startDate' | 'weekCount' | 'sectionCount' | 'sectionTimes'>,
+): ScheduleBackup {
+  if (!label(input.name)) throw new Error('请输入学期名称。')
+  if (!numberInRange(input.weekCount, 0, 53) || !numberInRange(input.sectionCount, 0, 48)) {
+    throw new Error('周数应为 1 至 53，节次数应为 1 至 48。')
+  }
+  const semester = parseSemester(input)
+  semester.endDate = dateText(Date.parse(semester.startDate) + (semester.weekCount * 7 - 1) * dayMs)
+  semester.sectionTimes = semester.sectionTimes.slice(0, semester.sectionCount)
+  const others = backup.settings.semesters.filter(item => item.id !== semester.id)
+  if (others.some(item => semester.startDate <= item.endDate && item.startDate <= semester.endDate)) {
+    throw new Error('学期日期与已有学期重叠。')
+  }
+  const original = backup.settings.semesters.findIndex(item => item.id === semester.id)
+  const semesters = [...backup.settings.semesters]
+  const previous = semesters[original]
+  if (original === -1) semesters.push(semester)
+  else semesters[original] = semester
+
+  const shrinking = previous && (semester.weekCount < previous.weekCount || semester.sectionCount < previous.sectionCount)
+  const courses = shrinking ? backup.courses.map(course => {
+    if (course.semesterId !== semester.id) return course
+    const timeSlots = course.timeSlots.flatMap(slot => {
+      const weekRange = fitWeekRange(slot.weekRange, semester.weekCount)
+      const classSections = slot.classSections.filter(section => section <= semester.sectionCount)
+      return weekRange && classSections.length ? [{ ...slot, weekRange, classSections }] : []
+    })
+    return { ...course, timeSlots }
+  }) : backup.courses
+  return { courses, settings: { ...backup.settings, semesters } }
+}
+
+export function deleteSemester(backup: ScheduleBackup, id: string): ScheduleBackup {
+  return {
+    courses: backup.courses.filter(course => course.semesterId !== id),
+    settings: { ...backup.settings, semesters: backup.settings.semesters.filter(semester => semester.id !== id) },
+  }
+}
+
+export function validateSlot(slot: TimeSlot, semester: Semester): TimeSlot {
+  const parts = slot.weekRange.replace(/，/g, ',').split(',')
+  const ranges = parts.map(weekBounds)
+  if (ranges.some(bounds => !bounds || bounds[0] < 1 || bounds[0] > bounds[1] || bounds[1] > semester.weekCount)) {
+    throw new Error(`周次应在 1 至 ${semester.weekCount} 周内，可输入 1-4,7。`)
+  }
+  if (!slot.classSections.length || slot.classSections.some(value => !numberInRange(value, 0, semester.sectionCount))) {
+    throw new Error(`节次应在 1 至 ${semester.sectionCount} 节内，可输入 1,2。`)
+  }
+  return parseSlot({ ...slot, weekRange: parts.map(part => part.replace(/\s/g, '')).join(',') })
+}
+
 export function weekDate(semester: Semester, week: number, day: number): Date {
   return new Date(Date.parse(semester.startDate) + ((week - 1) * 7 + day - 1) * dayMs)
+}
+
+export function sectionTime(semester: Semester, location: string | null, date: Date, section: number) {
+  const friendship = location?.includes('友谊') === true
+  const summer = date.getUTCMonth() >= 4 && date.getUTCMonth() <= 8
+  const table = friendship ? (summer ? friendshipSummer : friendshipWinter) : defaultTimes
+  const custom = friendship ? undefined : semester.sectionTimes[section - 1]
+  if (custom) return custom
+  const existing = table[section - 1]
+  if (existing) {
+    const [start, end] = existing.split('-')
+    return { start, end }
+  }
+  const [hour, minute] = table[table.length - 1].slice(-5).split(':').map(Number)
+  const start = hour * 60 + minute + 10 + (section - table.length - 1) * (friendship ? 60 : 55)
+  const format = (time: number) => `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`
+  return { start: format(start), end: format(start + (friendship ? 50 : 45)) }
 }
 
 export function currentSemesterWeek(semester: Semester, now = new Date()): number {
@@ -201,8 +300,8 @@ function meetsInWeek(slot: TimeSlot, week: number): boolean {
   if (slot.repeatRule === '仅单周' && week % 2 === 0) return false
   if (slot.repeatRule === '仅双周' && week % 2 !== 0) return false
   return slot.weekRange.split(',').some(part => {
-    const match = part.trim().match(/^(\d+)\s*(?:-\s*(\d+))?$/)
-    return match && week >= Number(match[1]) && week <= Number(match[2] ?? match[1])
+    const bounds = weekBounds(part)
+    return bounds && week >= bounds[0] && week <= bounds[1]
   })
 }
 
