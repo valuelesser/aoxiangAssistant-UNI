@@ -1,7 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { finishPortal, getPortalEntry, getPortalRequestId, getPortalScript } from '../entryability/EducationPortal';
+import { clearBrowserSession, finishPortal, getPortalAccountMode, getPortalEntry, getPortalRequestId,
+  getPortalScript } from '../entryability/EducationPortal';
+import { EducationAuthError, educationSessionUrl, obtainToken, SmsChallenge, startLogin, usableToken,
+  validateSms, validateToken } from '../entryability/EducationAuth';
+import { deviceId, readAccount, saveAccount } from '../entryability/EducationVault';
 
 const CAMPUS_HTTPS = /^https:\/\/(?:[a-z0-9-]+\.)*nwpu\.edu\.cn(?::443)?(?:[/?#]|$)/;
 const STUDENT_PAGE = /^https:\/\/jwxt\.nwpu\.edu\.cn(?::443)?\/student\/(?!sso-login(?:[/?#]|$)|login(?:[/?#]|$))/;
@@ -17,7 +21,164 @@ struct EducationPortal {
   private generation: number = 0;
   private completed: boolean = false;
   private openedCoursePage: boolean = false;
+  private challenge: SmsChallenge | undefined;
+  private authenticationAttempt: number = 0;
+  private failures: number = 0;
+  private credentialEntry: string = getPortalEntry();
   @State collecting: boolean = false;
+  @State initializing: boolean = true;
+  @State accountMode: boolean = getPortalAccountMode();
+  @State verifying: boolean = false;
+  @State awaitingSms: boolean = false;
+  @State username: string = '';
+  @State password: string = '';
+  @State code: string = '';
+  @State authMessage: string = '';
+  @State maskedPhone: string = '';
+  @State notice: string = '';
+  @State knownAccount: string = '';
+
+  private abilityContext(): common.UIAbilityContext {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext;
+  }
+
+  async aboutToAppear(): Promise<void> {
+    try {
+      const account = await readAccount(this.abilityContext());
+      if (this.completed) return;
+      if (account) {
+        this.knownAccount = account.username;
+        this.username = account.username;
+      }
+      if (!this.accountMode && account && usableToken(account.token)) {
+        this.entry = educationSessionUrl(this.credentialEntry, account.token);
+      } else if (!this.accountMode && account) {
+        this.accountMode = true;
+        this.authMessage = '统一会话已过期，请重新验证账号，或使用校方网页登录。';
+      }
+    } finally {
+      this.initializing = false;
+    }
+  }
+
+  private clearLoginFields(): void {
+    this.authenticationAttempt++;
+    this.challenge = undefined;
+    this.password = '';
+    this.code = '';
+    this.maskedPhone = '';
+    this.awaitingSms = false;
+    this.verifying = false;
+  }
+
+  private showWebLogin(url: string = this.credentialEntry): void {
+    this.clearLoginFields();
+    this.entry = url;
+    this.accountMode = false;
+  }
+
+  private async verifySavedAccount(): Promise<void> {
+    if (this.verifying || this.completed) return;
+    const attempt = ++this.authenticationAttempt;
+    this.verifying = true;
+    const saved = await readAccount(this.abilityContext());
+    if (attempt !== this.authenticationAttempt) return;
+    this.verifying = false;
+    if (!saved) {
+      this.authMessage = '未能读取保存的密码，请重新输入账号和密码。';
+      return;
+    }
+    this.username = saved.username;
+    this.password = saved.password;
+    await this.verifyAccount();
+  }
+
+  private fallBackToWebLogin(): boolean {
+    if (!this.entry.startsWith('https://uis.nwpu.edu.cn/cas/login?')) return false;
+    try {
+      this.controller.loadUrl(this.credentialEntry);
+      this.entry = this.credentialEntry;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async verifyAccount(): Promise<void> {
+    if (this.verifying || this.initializing || this.completed) return;
+    const username = this.username.trim();
+    const password = this.password;
+    if (!username || !password) {
+      this.authMessage = '请输入学号和翱翔门户密码。';
+      return;
+    }
+    if (this.knownAccount && username !== this.knownAccount) {
+      this.authMessage = '请先在课表页清除当前账号，再登录其他账号。';
+      return;
+    }
+    const code = this.code.trim();
+    this.code = '';
+    const challenge = this.challenge;
+    if (challenge && (!/^\d{4,10}$/.test(code) || Date.now() - challenge.startedAt >= 300000)) {
+      if (Date.now() - challenge.startedAt >= 300000) {
+        this.challenge = undefined;
+        this.awaitingSms = false;
+        this.authMessage = '短信验证已超时，请重新开始登录。';
+      } else {
+        this.authMessage = '请输入短信验证码。';
+      }
+      return;
+    }
+    this.verifying = true;
+    this.authMessage = '';
+    const attempt = ++this.authenticationAttempt;
+    try {
+      const context = this.abilityContext();
+      const installation = deviceId(context);
+      let state: string;
+      if (challenge) {
+        await validateSms(challenge, code);
+        if (attempt !== this.authenticationAttempt) return;
+        this.challenge = undefined;
+        this.awaitingSms = false;
+        state = challenge.state;
+      } else {
+        const login = await startLogin(username, password, installation);
+        if (attempt !== this.authenticationAttempt) return;
+        const next = login.challenge;
+        if (next) {
+          this.challenge = next;
+          this.awaitingSms = true;
+          this.maskedPhone = next.maskedPhone;
+          return;
+        }
+        state = login.state;
+      }
+      const token = await obtainToken(username, password, installation, state);
+      if (attempt !== this.authenticationAttempt) return;
+      const verified = await validateToken(token);
+      if (attempt !== this.authenticationAttempt) return;
+      if (!verified) throw new EducationAuthError('统一会话验证失败，请使用校方网页登录。');
+      clearBrowserSession();
+      const saved = await saveAccount(context, { username, password, token });
+      if (attempt !== this.authenticationAttempt) return;
+      this.notice = saved ? '账号已加密保存。' : '本次会话可用，账号未能加密保存。';
+      hilog.info(0x0001, 'AoxiangPortal', 'Unified account verified, stored=%{public}s', saved ? 'yes' : 'no');
+      this.showWebLogin(educationSessionUrl(this.credentialEntry, token));
+    } catch (error) {
+      if (attempt !== this.authenticationAttempt) return;
+      this.authMessage = error instanceof EducationAuthError ? error.message : '统一认证请求失败，请使用校方网页登录。';
+      if (!challenge) {
+        this.failures++;
+        if (this.failures >= 2) {
+          this.notice = this.authMessage;
+          this.showWebLogin();
+        }
+      }
+    } finally {
+      if (attempt === this.authenticationAttempt) this.verifying = false;
+    }
+  }
 
   private stopCollecting(): void {
     this.generation++;
@@ -28,9 +189,10 @@ struct EducationPortal {
   private close(message: string): void {
     if (this.completed) return;
     this.completed = true;
+    this.clearLoginFields();
     this.stopCollecting();
     finishPortal(this.requestId, message);
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const context = this.abilityContext();
     void context.terminateSelf().catch(() => {});
   }
 
@@ -74,6 +236,8 @@ struct EducationPortal {
           return;
         }
         if (payload.startsWith('{"ok":true,')) {
+          hilog.info(0x0001, 'AoxiangPortal', 'Exam table status %{public}s',
+            payload.endsWith('"examRows":null}') ? 'unavailable' : 'received');
           try {
             webview.WebCookieManager.saveCookieSync();
           } catch {
@@ -104,6 +268,7 @@ struct EducationPortal {
   }
 
   aboutToDisappear(): void {
+    this.clearLoginFields();
     this.stopCollecting();
     finishPortal(this.requestId, 'cancel');
   }
@@ -118,7 +283,42 @@ struct EducationPortal {
       }
       .width('100%')
       .padding(12)
-      Web({ src: this.entry, controller: this.controller })
+      if (this.notice) {
+        Text(this.notice).fontSize(14).padding({ left: 12, right: 12, bottom: 8 }).width('100%')
+      }
+      if (this.initializing) {
+        LoadingProgress().width(32).height(32)
+      } else if (this.accountMode) {
+        Column({ space: 12 }) {
+          Text('登录翱翔门户').fontSize(20).fontWeight(FontWeight.Medium)
+          Text('账号验证成功后，登录信息将加密保存到本机。').fontSize(14)
+          if (this.awaitingSms) {
+            Text(this.maskedPhone ? `请输入发送至 ${this.maskedPhone} 的验证码` : '请输入短信验证码')
+              .fontSize(14)
+            TextInput({ placeholder: '短信验证码', text: this.code }).type(InputType.Number).maxLength(10)
+              .enabled(!this.verifying).onChange(value => { this.code = value; })
+          } else {
+            TextInput({ placeholder: '学号', text: this.username }).maxLength(64)
+              .enabled(!this.verifying).onChange(value => { this.username = value; })
+            TextInput({ placeholder: '翱翔门户密码', text: this.password }).type(InputType.Password).maxLength(256)
+              .enableAutoFill(false).enabled(!this.verifying).onChange(value => { this.password = value; })
+          }
+          if (this.authMessage) {
+            Text(this.authMessage).fontSize(14)
+          }
+          Button(this.awaitingSms ? '验证' : '登录并保存').width('100%').enabled(!this.verifying)
+            .onClick(() => { void this.verifyAccount(); })
+          if (this.knownAccount && !this.awaitingSms) {
+            Button('使用已保存密码验证').width('100%').enabled(!this.verifying)
+              .onClick(() => { void this.verifySavedAccount(); })
+          }
+          Button('使用校方网页登录').width('100%').onClick(() => this.showWebLogin())
+        }
+        .alignItems(HorizontalAlign.Start)
+        .padding(16)
+        .width('100%')
+      } else {
+        Web({ src: this.entry, controller: this.controller })
         .width('100%')
         .layoutWeight(1)
         .fileAccess(false)
@@ -132,8 +332,16 @@ struct EducationPortal {
         })
         .onSslErrorEventReceive(event => event.handler.handleCancel())
         .onErrorReceive(event => {
-          if (event.request.isMainFrame()) this.close('error:教务网页加载失败，请检查网络后重试。');
+          if (event.request.isMainFrame() && !this.fallBackToWebLogin()) {
+            this.close('error:教务网页加载失败，请检查网络后重试。');
+          }
         })
+        .onHttpErrorReceive(event => {
+          const status = event.response.getResponseCode();
+          if (event.request.isMainFrame() && (status === 401 || status === 403) &&
+            event.request.getRequestUrl().startsWith('https://uis.nwpu.edu.cn/cas/login?')) this.fallBackToWebLogin();
+        })
+      }
     }
     .width('100%')
     .height('100%')

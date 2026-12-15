@@ -1,6 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { getAbilityContext } from '@dcloudio/uni-app-runtime';
+import { clearAccount } from './EducationVault';
 
 const ENTRY = 'https://jwxt.nwpu.edu.cn/student/sso-login';
 const CHUNK_SIZE = 16000;
@@ -11,13 +12,15 @@ let result = '';
 let offset = 0;
 let active = false;
 let requestId = 0;
+let entryMode = false;
 
-export function openPortal(url: string, script: string): string {
+export function openPortal(url: string, script: string, accountMode: boolean = false): string {
   if (active || result) return '教务窗口正在使用中。';
   const context = getAbilityContext();
   if (!context || url !== ENTRY) return '无法打开教务登录窗口。';
   entryUrl = url;
   collectScript = script;
+  entryMode = accountMode;
   active = true;
   const id = ++requestId;
   hilog.info(0x0001, 'AoxiangPortal', 'Opening campus sign-in');
@@ -30,6 +33,10 @@ export function openPortal(url: string, script: string): string {
 
 export function getPortalEntry(): string {
   return entryUrl;
+}
+
+export function getPortalAccountMode(): boolean {
+  return entryMode;
 }
 
 export function getPortalScript(): string {
@@ -45,6 +52,7 @@ export function finishPortal(id: number, message: string): void {
   active = false;
   entryUrl = '';
   collectScript = '';
+  entryMode = false;
   result = message;
   offset = 0;
   hilog.info(0x0001, 'AoxiangPortal', 'Portal closed with status %{public}s',
@@ -68,13 +76,19 @@ export function readPortal(): string {
   return message;
 }
 
+export function clearBrowserSession(): void {
+  webview.WebviewController.initializeWebEngine();
+  webview.WebCookieManager.clearAllCookiesSync();
+  webview.WebCookieManager.saveCookieSync();
+  webview.WebStorage.deleteAllData();
+}
+
 export function clearPortalSession(): boolean {
-  if (active) return false;
+  const context = getAbilityContext();
+  if (active || !context) return false;
   try {
-    webview.WebviewController.initializeWebEngine();
-    webview.WebCookieManager.clearAllCookiesSync();
-    webview.WebCookieManager.saveCookieSync();
-    webview.WebStorage.deleteAllData();
+    clearBrowserSession();
+    clearAccount(context);
     hilog.info(0x0001, 'AoxiangPortal', 'Cleared browser session');
     return true;
   } catch {

@@ -82,7 +82,7 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
 
 // #ifdef APP-HARMONY
 type HarmonyPortal = {
-  openPortal: (entry: string, script: string) => string
+  openPortal: (entry: string, script: string, accountMode: boolean) => string
   readPortal: () => string
   clearPortalSession: () => boolean
 }
@@ -97,9 +97,9 @@ function harmonyPortal(): HarmonyPortal {
   return harmonyModule
 }
 
-export async function openHarmonyPortalSchedule(): Promise<PortalScheduleResult | undefined> {
+export async function openHarmonyPortalSchedule(accountMode = false): Promise<PortalScheduleResult | undefined> {
   const portal = harmonyPortal()
-  const failure = portal.openPortal(portalEntry, `(${pageSource})(null, ${JSON.stringify(localDateText())})`)
+  const failure = portal.openPortal(portalEntry, `(${pageSource})(null, ${JSON.stringify(localDateText())})`, accountMode)
   if (failure) throw new Error(failure)
   let json = ''
   for (;;) {
