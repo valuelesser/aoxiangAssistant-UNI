@@ -1,0 +1,142 @@
+<template>
+  <view class="screen" :class="{ dark: theme.darkMode }" :style="{ '--accent': theme.themeColor }">
+    <view class="grades">
+      <view class="header">
+        <view>
+          <text class="title">成绩</text>
+          <text v-if="book" class="subtitle">示例数据</text>
+        </view>
+        <button size="mini" class="plain-button" @click="toggleExample">
+          {{ book ? '清除示例' : '载入示例' }}
+        </button>
+      </view>
+
+      <view class="summary">
+        <view class="gpa">
+          <text class="metric-label">总 GPA</text>
+          <text class="gpa-value">{{ formatNumber(book?.portraitGpa ?? null, 3) }}</text>
+          <text class="metric-label">全学程 · 学生画像</text>
+        </view>
+        <view class="metrics">
+          <view class="metric">
+            <text class="metric-label">加权成绩</text>
+            <text class="metric-value">{{ formatNumber(average, 2) }}</text>
+          </view>
+          <view class="metric">
+            <text class="metric-label">课程</text>
+            <text class="metric-value">{{ grades.length }} 门</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="section-heading">
+        <text>成绩明细</text>
+        <picker v-if="book" :range="filters" range-key="name" :value="filterIndex" @change="selectSemester">
+          <view class="filter">{{ filters[filterIndex].name }} ▾</view>
+        </picker>
+      </view>
+      <view v-if="!grades.length" class="empty">还没有成绩</view>
+      <view v-else class="list">
+        <button v-for="grade in grades" :key="grade.id" class="grade-row" @click="openGrade(grade)">
+          <view class="course">
+            <text class="course-name">{{ grade.course }}</text>
+            <text class="course-meta">{{ semesterName(grade.semesterId) }}</text>
+            <text v-if="grade.rank" class="course-meta">教学班排名 {{ grade.rank }}</text>
+          </view>
+          <view class="result">
+            <text class="score">{{ grade.score ?? '--' }}</text>
+            <text class="course-meta">{{ grade.credits ?? '--' }} 学分 · {{ formatNumber(grade.point, 1) }} 绩点</text>
+          </view>
+        </button>
+      </view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { bestGrades, weightedScore } from '../../model/grades'
+import type { Grade, Gradebook } from '../../model/grades'
+import { exampleGradebook } from '../../model/grades-example'
+import { loadSchedule } from '../../model/schedule-storage'
+
+const book = ref<Gradebook>()
+const filterIndex = ref(0)
+const theme = ref({ darkMode: false, themeColor: '#2F80ED' })
+const filters = computed(() => [{ id: '', name: '全部学期' }, ...(book.value?.semesters ?? [])])
+const grades = computed(() => {
+  const records = book.value?.grades ?? []
+  const semesterId = filters.value[filterIndex.value].id
+  return bestGrades(semesterId ? records.filter(grade => grade.semesterId === semesterId) : records)
+})
+const average = computed(() => weightedScore(grades.value))
+
+onLoad(options => {
+  try {
+    const settings = loadSchedule()?.settings
+    if (settings) theme.value = settings
+  } catch { /* The grades preview can open with the default theme. */ }
+  if (options?.demo === '1') book.value = exampleGradebook
+})
+
+function formatNumber(value: number | null, digits: number) {
+  return value === null ? '--' : value.toFixed(digits)
+}
+
+function selectSemester(event: { detail: { value: string | number } }) {
+  const next = Number(event.detail.value)
+  if (Number.isInteger(next) && next >= 0 && next < filters.value.length) filterIndex.value = next
+}
+
+function toggleExample() {
+  filterIndex.value = 0
+  book.value = book.value ? undefined : exampleGradebook
+}
+
+function semesterName(id: string) {
+  return book.value?.semesters.find(semester => semester.id === id)?.name ?? ''
+}
+
+function openGrade(grade: Grade) {
+  const content = [semesterName(grade.semesterId), `成绩 ${grade.score ?? '--'}`,
+    `学分 ${grade.credits ?? '--'} · 绩点 ${formatNumber(grade.point, 1)}`,
+    grade.rank ? `教学班排名 ${grade.rank}` : '', grade.detail ? `成绩构成：${grade.detail}` : '']
+  uni.showModal({ title: grade.course, content: content.filter(Boolean).join('\n'), showCancel: false })
+}
+</script>
+
+<style scoped>
+.screen { --surface: #fff; --muted: #52627c; --line: #dce5f0; --action: #eaf2fb;
+  min-height: 100vh; background: #f5f7fb; color: #18263b; }
+.screen.dark { --surface: #1a2435; --muted: #aabbd5; --line: #35445a; --action: #28374c;
+  background: #111827; color: #ecf2ff; }
+.grades { max-width: 760px; margin: 0 auto; padding: 18px 12px 32px; }
+.header, .section-heading, .metric, .grade-row { display: flex; align-items: center; justify-content: space-between; }
+.header { gap: 12px; margin-bottom: 14px; }
+.title { display: block; font-size: 27px; font-weight: 700; }
+.subtitle, .metric-label, .course-meta { color: var(--muted); font-size: 12px; }
+.subtitle { display: block; margin-top: 3px; }
+.plain-button { margin: 0; background: var(--action); color: inherit; }
+.plain-button::after, .grade-row::after { border: 0; }
+.summary { display: flex; align-items: stretch; padding: 14px 16px; border-radius: 8px; background: var(--surface); }
+.gpa { flex: 6; display: flex; flex-direction: column; justify-content: center; }
+.gpa-value { color: var(--accent); font-size: 32px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metrics { flex: 5; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+  padding-left: 14px; border-left: 1px solid var(--line); }
+.metric { gap: 5px; padding: 7px 0; }
+.metric-value { white-space: nowrap; font-size: 15px; font-weight: 650; }
+.section-heading { gap: 10px; margin: 18px 0 8px; font-size: 14px; font-weight: 650; }
+.filter { padding: 6px 9px; border-radius: 6px; color: inherit; background: var(--action); font-size: 12px; }
+.list, .empty { background: var(--surface); border-radius: 8px; }
+.empty { padding: 20px 12px; text-align: center; color: var(--muted); }
+.grade-row { width: 100%; margin: 0; padding: 10px 12px; border-radius: 0; gap: 10px;
+  text-align: left; background: transparent; color: inherit; line-height: 1.4; }
+.grade-row + .grade-row { border-top: 1px solid var(--line); }
+.grade-row:active { background: var(--action); }
+.course { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.course-name { display: block; font-size: 15px; font-weight: 650; }
+.course-meta { display: block; margin-top: 2px; }
+.result { text-align: right; }
+.score { font-size: 19px; font-weight: 700; }
+</style>

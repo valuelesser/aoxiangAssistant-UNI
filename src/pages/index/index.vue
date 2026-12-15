@@ -20,6 +20,7 @@
           <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
+          <button size="mini" @click="openGrades">成绩</button>
           <button size="mini" @click="chooseBackup">导入</button>
           <button v-if="backup" size="mini" @click="exportBackup">导出</button>
           <!-- #endif -->
@@ -237,6 +238,12 @@ function openManagement() {
 function openAgenda() {
   uni.navigateTo({ url: '/pages/agenda/index' })
 }
+
+// #ifdef H5
+function openGrades() {
+  uni.navigateTo({ url: '/pages/grades/index' })
+}
+// #endif
 
 function selectSemester(index: number) {
   semesterIndex.value = index

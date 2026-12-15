@@ -18,6 +18,14 @@
 				"navigationBarTitleText": "事项"
 			}
 		}
+		// #ifdef H5
+		,{
+			"path": "pages/grades/index",
+			"style": {
+				"navigationBarTitleText": "成绩"
+			}
+		}
+		// #endif
 	],
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
