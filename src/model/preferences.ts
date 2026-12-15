@@ -1,7 +1,8 @@
 import type { DockPage } from './dock'
 
 export const startupPages: Array<{ id: Exclude<DockPage, 'bus'>; name: string }> = [
-  { id: 'index', name: '课表首页' },
+  { id: 'home', name: '首页' },
+  { id: 'index', name: '课表' },
   // #ifdef H5 || APP-HARMONY
   { id: 'grades', name: '成绩' },
   // #endif
@@ -13,7 +14,7 @@ export const startupPages: Array<{ id: Exclude<DockPage, 'bus'>; name: string }>
 const startupKey = 'startup-page-v1'
 export function readStartupPage(): DockPage {
   const saved = uni.getStorageSync(startupKey)
-  return startupPages.find(page => page.id === saved)?.id ?? 'index'
+  return startupPages.find(page => page.id === saved)?.id ?? 'home'
 }
 
 export function saveStartupPage(value: DockPage) {

@@ -1,5 +1,5 @@
 <template>
-  <Workspace initial="index" :visible="visible" :demo="demo" />
+  <Workspace initial="home" :visible="visible" :demo="demo" />
 </template>
 
 <script setup lang="ts">

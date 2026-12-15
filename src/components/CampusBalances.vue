@@ -1,6 +1,7 @@
 <template>
   <view class="balances">
-    <view v-for="item in balanceServices" :key="item.id" class="balance">
+    <slot />
+    <view v-for="item in services" :key="item.id" class="balance">
       <view class="balance-heading">
         <text>{{ item.name }}</text>
         <!-- #ifdef APP-HARMONY -->
@@ -13,9 +14,6 @@
         <text class="balance-value">{{ snapshot(item.id)?.value.toFixed(2) ?? '--' }}</text>
         <text class="balance-unit">{{ item.unit }}</text>
       </view>
-      <!-- #ifdef H5 -->
-      <text v-if="props.demo" class="balance-caption">示例数据</text>
-      <!-- #endif -->
       <text v-if="item.id === 'electricity' && isLow" class="balance-caption low">低于 {{ threshold }} 度</text>
       <!-- #ifdef APP-HARMONY -->
       <text v-if="status[item.id]" class="balance-caption" role="status">{{ status[item.id] }}</text>
@@ -42,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { balanceServices, validBalance } from '../model/campus-balances'
 import type { BalanceService, BalanceSnapshot } from '../model/campus-balances'
 // #ifdef APP-HARMONY
@@ -50,18 +48,23 @@ import { electricitySettling, readBalance, readThreshold, saveBalance, saveThres
 import { openHarmonyBalance } from '../model/portal-app'
 // #endif
 
-const props = defineProps<{ demo?: boolean; disabled?: boolean }>()
+const props = defineProps<{ pageActive: boolean; demo?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ busy: [value: boolean] }>()
+const services = [...balanceServices].reverse()
 const balances = ref<Partial<Record<BalanceService, BalanceSnapshot>>>({})
 const threshold = ref(10)
 const draft = ref('')
 const editing = ref(false)
 const thresholdError = ref('')
 // #ifdef APP-HARMONY
-balances.value = { electricity: readBalance('electricity'), network: readBalance('network') }
-threshold.value = readThreshold()
 const active = ref<BalanceService>()
 const status = ref<Partial<Record<BalanceService, string>>>({})
+watch(() => props.pageActive, value => {
+  if (!value) return
+  balances.value = { electricity: readBalance('electricity'), network: readBalance('network') }
+  threshold.value = readThreshold()
+  status.value = {}
+}, { immediate: true })
 
 async function refresh(service: BalanceService) {
   if (active.value || props.disabled) return
@@ -126,8 +129,9 @@ function applyThreshold() {
 </script>
 
 <style scoped>
-.balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
-.balance { padding: 12px; min-width: 0; border-radius: var(--shell-radius); background: var(--shell-panel); }
+.balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.balance { padding: 13px; min-width: 0; border-top: 1px solid var(--shell-line); }
+.balance + .balance { border-left: 1px solid var(--shell-line); }
 .balance-heading, .threshold-actions { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .balance-heading { font-size: 14px; font-weight: 650; }
 .balance-heading button, .threshold-entry, .threshold-actions button { margin: 0; padding: 0 7px;
@@ -142,6 +146,7 @@ function applyThreshold() {
 .dark .balance-caption.low { color: #ff9ba7; }
 .threshold-entry { display: inline-block; margin-top: 7px; }
 .threshold-form, .balance-note { grid-column: 1 / -1; }
+.balance-note { margin: 0; padding: 0 13px 13px; }
 .threshold-form { padding: 12px; border-radius: var(--shell-radius); background: var(--shell-panel); }
 .threshold-form input { padding: 5px 8px; margin: 8px 0; border-radius: 7px; background: var(--shell-bg); }
 .threshold-actions { justify-content: flex-end; }

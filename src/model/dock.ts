@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 
-export type DockPage = 'index' | 'grades' | 'agenda' | 'manage' | 'bus' | 'settings'
+export type DockPage = 'home' | 'index' | 'grades' | 'agenda' | 'manage' | 'bus' | 'settings'
 
 export function useWorkspacePage() {
   const visible = ref(false)

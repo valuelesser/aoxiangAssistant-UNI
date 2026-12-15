@@ -2,20 +2,17 @@
   <view class="screen app-shell" :class="{ dark: backup?.settings.darkMode }"
     :style="{ '--accent': backup?.settings.themeColor ?? '#2F80ED' }">
     <view class="schedule">
-      <view class="heading">
+      <view class="page-header">
         <view>
           <text class="page-title">课表</text>
-          <picker v-if="semesters.length" :range="semesters" range-key="name"
-            :value="semesterIndex" @change="selectSemester(Number($event.detail.value))">
-            <text class="semester">{{ semester?.name }} ▾</text>
-          </picker>
+          <text class="page-caption">一周课程总览</text>
         </view>
         <view class="actions">
           <!-- #ifdef APP-PLUS || APP-HARMONY -->
-          <button size="mini" :disabled="syncing || balanceBusy" @click="syncPortal()">同步</button>
+          <button size="mini" :disabled="syncing" @click="syncPortal()">同步</button>
           <!-- #endif -->
           <!-- #ifdef APP-HARMONY -->
-          <button size="mini" :disabled="syncing || balanceBusy" @click="showPortalAccountMenu">账号</button>
+          <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
@@ -27,71 +24,26 @@
         </view>
       </view>
 
-      <!-- #ifdef H5 || APP-HARMONY -->
-      <view class="day-agenda grade-overview">
-        <view class="heading">
-          <text class="agenda-heading">成绩概览</text>
-          <button size="mini" :disabled="balanceBusy" @click="openGrades">成绩明细</button>
-        </view>
-        <view class="overview-metrics">
-          <view class="overview-metric">
-            <text class="overview-label">总 GPA</text>
-            <text class="overview-value">{{ formatGradeMetric(overview?.portraitGpa ?? null, 3) }}</text>
-          </view>
-          <view class="overview-metric">
-            <text class="overview-label">加权成绩</text>
-            <text class="overview-value">{{ formatGradeMetric(overviewAverage, 2) }}</text>
-          </view>
-        </view>
-        <!-- #ifdef H5 -->
-        <text v-if="demo" class="overview-label">示例数据</text>
-        <!-- #endif -->
-        <!-- #ifdef APP-HARMONY -->
-        <text v-if="overviewDate" class="overview-label">最近同步 {{ overviewDate }}</text>
-        <!-- #endif -->
-      </view>
-      <!-- #endif -->
-
-      <!-- #ifdef H5 || APP-HARMONY -->
-      <CampusBalances :key="balanceRevision" :demo="demo" :disabled="syncing" @busy="balanceBusy = $event" />
-      <!-- #endif -->
-
-      <view class="day-agenda today-agenda">
-        <view class="heading">
-          <text class="agenda-heading">今日安排</text>
-          <text class="today-date">{{ todayLabel }}</text>
-        </view>
-        <text v-if="!todayEntries.length" class="empty">今天没有安排</text>
-        <button v-for="entry in todayEntries" :key="entry.key" class="agenda-course today-entry" @click="entry.open">
-          <text class="today-time">{{ entry.time }}</text>
-          <view class="today-entry-content">
-            <text class="today-kind" :class="{ 'exam-tag': entry.kind === '考试' }">{{ entry.kind }}</text>
-            <text>{{ entry.title }}</text>
-            <text v-if="entry.location" class="agenda-note">{{ entry.location }}</text>
-          </view>
-        </button>
-      </view>
-      <!-- #ifdef H5 || APP-HARMONY -->
-      <view class="day-agenda heading bus-entry">
-        <text class="agenda-heading">校车出行</text>
-        <button size="mini" :disabled="syncing || balanceBusy" @click="emit('show-bus')">班次与预约</button>
-      </view>
-      <!-- #endif -->
-
       <template v-if="semester">
-        <view class="modes">
-          <button v-for="item in modes" :key="item.value" size="mini" :class="{ active: mode === item.value }"
-            @click="changeMode(item.value)">{{ item.label }}</button>
-        </view>
-        <view v-if="mode === 'week'" class="week-control">
-          <button size="mini" :disabled="week <= 1" @click="movePeriod(-1)">上一周</button>
-          <text>第 {{ week }} 周</text>
-          <button size="mini" :disabled="week >= semester.weekCount" @click="movePeriod(1)">下一周</button>
-        </view>
-        <view v-else-if="mode === 'month'" class="week-control">
-          <button size="mini" :disabled="month === monthBounds?.first" @click="movePeriod(-1)">上个月</button>
-          <text>{{ Math.floor(month / 12) }} 年 {{ month % 12 + 1 }} 月</text>
-          <button size="mini" :disabled="month === monthBounds?.last" @click="movePeriod(1)">下个月</button>
+        <view class="inset-card timetable-tools">
+          <picker :range="semesters" range-key="name" :value="semesterIndex"
+            @change="selectSemester(Number($event.detail.value))">
+            <view class="semester"><text>{{ semester.name }}</text><text aria-hidden="true">⌄</text></view>
+          </picker>
+          <view class="modes">
+            <button v-for="item in modes" :key="item.value" size="mini" :class="{ active: mode === item.value }"
+              @click="changeMode(item.value)">{{ item.label }}</button>
+          </view>
+          <view v-if="mode === 'week'" class="week-control">
+            <button size="mini" :disabled="week <= 1" @click="movePeriod(-1)">上一周</button>
+            <text>第 {{ week }} 周</text>
+            <button size="mini" :disabled="week >= semester.weekCount" @click="movePeriod(1)">下一周</button>
+          </view>
+          <view v-else-if="mode === 'month'" class="week-control">
+            <button size="mini" :disabled="month === monthBounds?.first" @click="movePeriod(-1)">上个月</button>
+            <text>{{ Math.floor(month / 12) }} 年 {{ month % 12 + 1 }} 月</text>
+            <button size="mini" :disabled="month === monthBounds?.last" @click="movePeriod(1)">下个月</button>
+          </view>
         </view>
 
         <view class="swipe-area" @touchstart="startSwipe" @touchend="finishSwipe" @touchcancel="cancelSwipe">
@@ -130,7 +82,11 @@
         </view>
         <text v-if="mode !== 'month' && !meetings.length" class="empty">{{ mode === 'week' ? '本周没有课程' : '该学期没有课程' }}</text>
       </template>
-      <text v-if="!semester" class="empty">新建学期或导入课表后可查看课程和周次。</text>
+      <view v-if="!semester" class="inset-card no-schedule">
+        <text class="agenda-heading">还没有课表数据</text>
+        <text class="page-caption">导入课表或创建学期后可查看课程。</text>
+        <button size="mini" class="small-action" @click="emit('manage')">管理学期</button>
+      </view>
       <text v-if="status" class="status" role="status">{{ status }}</text>
     </view>
     <view v-if="overlap.length" class="scrim" @click="overlap = []">
@@ -151,10 +107,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
-import CampusBalances from '../../components/CampusBalances.vue'
-import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, meetingsOn, monthCalendar, monthNumber, readScheduleBackup,
-  sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
-import type { ScheduleBackup, ScheduleMeeting, Semester } from '../../model/schedule'
+import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
+  semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
+import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
 import { loadExams, loadSchedule, persistSchedule } from '../../model/schedule-storage'
 import { eventsOn, localDateText } from '../../model/agenda'
 import type { ManualEvent } from '../../model/agenda'
@@ -162,19 +117,13 @@ import { loadAgenda } from '../../model/agenda-storage'
 import { examsOn, includeExamWeeks, mergeExamRows } from '../../model/exams'
 import type { Exam } from '../../model/exams'
 import { showExamDetails } from '../../model/exam-ui'
-// #ifdef H5 || APP-HARMONY
-import { bestGrades, formatGradeMetric, weightedScore } from '../../model/grades'
-import type { Gradebook } from '../../model/grades'
-// #endif
-// #ifdef H5
-import { exampleGradebook } from '../../model/grades-example'
-// #endif
+import { showManualEventDetails, showMeetingDetails } from '../../model/schedule-ui'
 // #ifdef APP-PLUS
 import { openPortalSchedule } from '../../model/portal-app'
 // #endif
 // #ifdef APP-HARMONY
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
-import { clearGradebook, loadGradebook } from '../../model/grade-storage'
+import { clearGradebook } from '../../model/grade-storage'
 import { clearBalances } from '../../model/campus-balances'
 import { clearBusSnapshot } from '../../model/campus-bus'
 // #endif
@@ -184,7 +133,7 @@ import type { PortalScheduleResult } from '../../model/portal-schedule'
 // #endif
 
 const backup = ref<ScheduleBackup>()
-const modes = [{ value: 'week', label: '本周' }, { value: 'all', label: '全部课程' }, { value: 'month', label: '月历' }] as const
+const modes = [{ value: 'week', label: '周课表' }, { value: 'all', label: '全部课程' }, { value: 'month', label: '月历' }] as const
 type ScheduleMode = typeof modes[number]['value']
 const weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const mode = ref<ScheduleMode>('week')
@@ -196,20 +145,8 @@ const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
-const props = defineProps<{ active: boolean; demo: boolean }>()
-const emit = defineEmits<{ 'show-grades': []; 'show-bus': []; blocked: [value: boolean]; appearance: [dark: boolean, accent: string] }>()
-const balanceBusy = ref(false)
-const balanceRevision = ref(0)
-// #ifdef H5 || APP-HARMONY
-const overview = ref<Gradebook>()
-const overviewAverage = computed(() => weightedScore(bestGrades(overview.value?.grades ?? [])))
-// #endif
-// #ifdef H5
-watch(() => props.demo, demo => { overview.value = demo ? exampleGradebook : undefined }, { immediate: true })
-// #endif
-// #ifdef APP-HARMONY
-const overviewDate = ref('')
-// #endif
+const props = defineProps<{ active: boolean }>()
+const emit = defineEmits<{ manage: []; blocked: [value: boolean]; appearance: [dark: boolean, accent: string] }>()
 const syncing = ref(false)
 const today = ref(Date.parse(localDateText()))
 let swipeStart: { x: number; y: number } | undefined
@@ -222,31 +159,6 @@ const semester = computed(() => {
 const meetings = computed(() => backup.value && semester.value
   ? weekMeetings(backup.value, semester.value.id, mode.value === 'all' ? undefined : week.value)
   : [])
-const todayLabel = computed(() => {
-  const date = new Date(today.value)
-  return `${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日 ${weekdayLabels[(date.getUTCDay() + 6) % 7]}`
-})
-const todayEntries = computed(() => {
-  const date = new Date(today.value)
-  const dateText = date.toISOString().slice(0, 10)
-  const data = backup.value
-  const classes = data ? data.settings.semesters.flatMap(term => meetingsOn(data, term, date).map(meeting => {
-    const { course, slot } = meeting
-    const location = slot.location || course.location
-    return { key: `course:${term.id}:${meeting.key}`, kind: '课程', title: course.name, location,
-      time: sectionTime(term, location, date, slot.classSections[0]).start,
-      open: () => openMeeting(meeting, date, term) }
-  })) : []
-  const todayExams = exams.value.filter(exam => exam.date === dateText).map(exam => ({
-    key: `exam:${exam.id}`, kind: '考试', title: exam.name, location: exam.location,
-    time: exam.startTime, open: () => openExam(exam),
-  }))
-  const todayEvents = eventsOn(events.value, date).map(event => ({
-    key: `event:${event.id}`, kind: '日程', title: event.title, location: '',
-    time: event.startTime, open: () => openEvent(event),
-  }))
-  return [...classes, ...todayExams, ...todayEvents].sort((left, right) => left.time.localeCompare(right.time))
-})
 const monthBounds = computed(() => semester.value ? semesterMonthBounds(semester.value) : undefined)
 const monthCells = computed(() => {
   const selected = semester.value
@@ -260,7 +172,7 @@ const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth &&
   ?? monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === today.value)
   ?? monthCells.value.find(cell => cell.inMonth))
 
-watch(() => balanceBusy.value || syncing.value, value => emit('blocked', value), { flush: 'sync' })
+watch(syncing, value => emit('blocked', value), { flush: 'sync' })
 watch(() => backup.value?.settings, value => {
   if (props.active) emit('appearance', Boolean(value?.darkMode), value?.themeColor ?? '')
 })
@@ -268,15 +180,6 @@ watch(() => backup.value?.settings, value => {
 watch(() => props.active, active => {
   if (!active) return
   today.value = Date.parse(localDateText())
-  // #ifdef APP-HARMONY
-  overview.value = undefined
-  overviewDate.value = ''
-  try {
-    const grades = loadGradebook()
-    overview.value = grades
-    overviewDate.value = grades?.updatedAt.slice(0, 10) ?? ''
-  } catch { /* The grades page handles invalid cache and recovery. */ }
-  // #endif
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
@@ -300,12 +203,6 @@ watch(() => props.active, active => {
     status.value = '本地日程读取失败。'
   }
 }, { immediate: true })
-
-// #ifdef H5 || APP-HARMONY
-function openGrades() {
-  emit('show-grades')
-}
-// #endif
 
 function selectSemester(index: number) {
   semesterIndex.value = index
@@ -373,10 +270,7 @@ function chooseMeetings(items: ScheduleMeeting[]) {
 }
 
 function openEvent(event: ManualEvent) {
-  if (swallowTap) return
-  const content = [`${event.startTime}–${event.endTime}`,
-    event.weekly ? `每周重复 · 连续${event.repeatWeeks}周` : '仅一次', event.note].filter(Boolean).join('\n')
-  uni.showModal({ title: event.title, content, showCancel: false })
+  if (!swallowTap) showManualEventDetails(event)
 }
 
 function openExam(exam: Exam) {
@@ -413,7 +307,7 @@ function offerImport(text: string) {
 
 // #ifdef APP-PLUS || APP-HARMONY
 async function syncPortal(accountMode = false) {
-  if (syncing.value || balanceBusy.value) return
+  if (syncing.value) return
   syncing.value = true
   status.value = ''
   try {
@@ -453,6 +347,8 @@ async function syncPortal(accountMode = false) {
 // #endif
 
 // #ifdef APP-HARMONY
+defineExpose({ showPortalAccountMenu })
+
 function showPortalAccountMenu() {
   uni.showActionSheet({ itemList: ['登录翱翔门户', '退出并清除课表与考试'], success: response => {
     if (response.tapIndex === 0) void syncPortal(true)
@@ -474,9 +370,6 @@ function forgetPortalSession() {
         clearGradebook()
         clearBalances()
         clearBusSnapshot()
-        balanceRevision.value++
-        overview.value = undefined
-        overviewDate.value = ''
         const next = emptySchedule()
         if (backup.value) next.settings = { ...backup.value.settings, semesters: [] }
         persistSchedule(next, [])
@@ -534,21 +427,11 @@ function scanBackup() {
 }
 // #endif
 
-function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Semester | undefined = semester.value) {
-  if (!selected) return
-  const { course, slot } = meeting
+function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
+  if (!semester.value) return
   overlap.value = []
-  const location = slot.location || course.location
-  const date = dateOverride ?? meetingDate(selected, meeting, mode.value === 'week' ? week.value : undefined)
-  const times = slot.classSections.map(section => sectionTime(selected, location, date, section))
-  const lines = [
-    `第 ${slot.weekRange} 周${slot.repeatRule ? `（${slot.repeatRule}）` : ''} · 第 ${slot.classSections.join('、')} 节`,
-    times.map(time => `${time.start}–${time.end}`).join('、'),
-    location,
-    slot.teacher || course.teacher,
-    course.notes,
-  ].filter(Boolean)
-  uni.showModal({ title: course.name, content: lines.join('\n'), showCancel: false })
+  const date = dateOverride ?? meetingDate(semester.value, meeting, mode.value === 'week' ? week.value : undefined)
+  showMeetingDetails(meeting, semester.value, date)
 }
 </script>
 
@@ -563,13 +446,17 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .actions button, .week-control button { border-radius: 12px; color: var(--shell-accent); background: var(--shell-panel); }
 .actions button { margin: 0; padding: 0 9px; }
 .actions button::after, .week-control button::after { border: 0; }
-.semester { display: block; margin-top: 4px; font-size: 13px; color: var(--schedule-muted); }
-.modes { display: flex; gap: 4px; padding: 4px; margin: 14px 0 8px; border-radius: 12px;
-  background: var(--schedule-panel); }
+.timetable-tools { padding: 10px; margin-bottom: 10px; }
+.semester { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-radius: 9px; padding: 9px 10px; background: var(--shell-bg); font-size: 14px; font-weight: 650; }
+.no-schedule { padding: 20px 16px; }
+.no-schedule button { margin-top: 12px; }
+.modes { display: flex; gap: 4px; padding: 4px; margin: 8px 0 0; border-radius: 12px;
+  background: var(--shell-bg); }
 .modes button { flex: 1; margin: 0; color: inherit; background: transparent; padding: 0 4px; }
 .modes button::after, .month-day::after, .agenda-course::after { border: 0; }
 .modes button.active, .month-day.active { background: var(--schedule-highlight); }
-.week-control { margin: 8px 0; font-size: 14px; font-weight: 600; }
+.week-control { margin: 6px 0 0; font-size: 14px; font-weight: 600; }
 .swipe-area { touch-action: pan-y; }
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
   background: var(--schedule-panel); border-radius: var(--shell-radius); overflow: hidden; }
@@ -586,21 +473,6 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;
   text-align: left; line-height: 1.35; font-size: 13px; }
 .agenda-note { display: block; margin-top: 3px; color: var(--schedule-muted); font-size: 11px; }
-.grade-overview .heading button { margin: 0; background: var(--schedule-course); color: inherit; }
-.grade-overview .heading button::after { border: 0; }
-.bus-entry button { margin: 0; color: var(--shell-accent); background: var(--shell-selection); }
-.bus-entry button::after { border: 0; }
-.overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 6px 0; }
-.overview-metric + .overview-metric { border-left: 1px solid var(--schedule-line); padding-left: 12px; }
-.overview-label { display: block; font-size: 12px; color: var(--schedule-muted); }
-.overview-value { display: block; color: var(--accent); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.today-date { font-size: 12px; color: var(--schedule-muted); }
-.today-entry { display: flex; align-items: baseline; gap: 10px; }
-.today-time { flex: 0 0 42px; font-variant-numeric: tabular-nums; }
-.today-entry-content { min-width: 0; overflow-wrap: anywhere; }
-.today-kind { margin-right: 8px; color: var(--schedule-muted); font-size: 11px; }
-.today-kind.exam-tag { color: #ad2737; }
-.dark .today-kind.exam-tag { color: #ffacb7; }
 .scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
   padding: 14px; background: #0f172a80; }
 .overlap-panel { width: 100%; max-width: 420px; max-height: 70vh; overflow-y: auto;

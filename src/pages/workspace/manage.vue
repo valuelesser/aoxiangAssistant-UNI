@@ -1,42 +1,72 @@
 <template>
   <view class="screen app-shell" :class="{ dark: backup.settings.darkMode }">
-    <view class="manage">
-      <text class="page-title page-heading">管理</text>
+    <view class="page-content">
+      <view class="page-heading">
+        <text class="page-title">管理</text>
+        <text class="page-caption">课程、学期与数据工具</text>
+      </view>
       <text v-if="status" class="feedback" role="status">{{ status }}</text>
 
-      <view v-if="!semesterDraft && !courseDraft" class="panel">
-        <view class="row title-row">
-          <text class="title">学期</text>
+      <template v-if="!semesterDraft && !courseDraft">
+        <!-- #ifdef H5 || APP-HARMONY -->
+        <view class="section-header"><text class="section-label">校园网费</text></view>
+        <view class="inset-card">
+          <button class="navigation-row" @click="emit('navigate', 'home')"><text>查看校园余额</text><text aria-hidden="true">›</text></button>
+        </view>
+        <!-- #endif -->
+        <view class="section-header"><text class="section-label">课程数据</text></view>
+        <view class="inset-card">
+          <button class="navigation-row" @click="emit('navigate', 'index')">
+            <!-- #ifdef H5 -->
+            <text>导入与导出课表</text>
+            <!-- #endif -->
+            <!-- #ifndef H5 -->
+            <text>同步与扫码导入课表</text>
+            <!-- #endif -->
+            <text aria-hidden="true">›</text>
+          </button>
+        </view>
+        <view class="section-header">
+          <text class="section-label">学期</text>
           <button size="mini" @click="editSemester()">新增学期</button>
         </view>
-        <view v-for="semester in backup.settings.semesters" :key="semester.id" class="item">
-          <view class="row item-row">
-            <view class="item-main">
-              <text class="item-name">{{ semester.name }}</text>
-              <text class="meta">{{ semester.startDate }} 至 {{ semester.endDate }} · {{ semester.weekCount }} 周 · {{ semester.sectionCount }} 节</text>
-            </view>
-            <view class="actions">
-              <button size="mini" @click="editSemester(semester)">编辑学期</button>
-              <button size="mini" class="danger" @click="removeSemester(semester)">删除学期</button>
+        <view class="panel list-panel">
+          <text v-if="!backup.settings.semesters.length" class="empty">还没有学期</text>
+          <view v-for="semester in backup.settings.semesters" :key="semester.id" class="item">
+            <view class="row">
+              <view class="item-main">
+                <text class="item-name">{{ semester.name }}</text>
+                <text class="meta">{{ semester.startDate }} 至 {{ semester.endDate }} · {{ semester.weekCount }} 周 · {{ semester.sectionCount }} 节</text>
+              </view>
+              <view class="actions">
+                <button size="mini" @click="editSemester(semester)">编辑学期</button>
+                <button size="mini" class="danger" @click="removeSemester(semester)">删除学期</button>
+              </view>
             </view>
           </view>
-          <view class="row course-heading">
-            <text class="subtitle">课程</text>
-            <button size="mini" @click="editCourse(semester)">新增课程</button>
-          </view>
-          <view v-for="entry in semesterCourses(semester.id)" :key="entry.index" class="row course-row">
+        </view>
+        <view class="section-header">
+          <text class="section-label">课程</text>
+          <button v-if="selectedSemester" size="mini" @click="editCourse(selectedSemester)">新增课程</button>
+        </view>
+        <view class="panel list-panel">
+          <picker v-if="selectedSemester" :range="backup.settings.semesters" range-key="name" :value="semesterIndex"
+            @change="selectSemester(Number($event.detail.value))">
+            <view class="navigation-row picker-row"><text>{{ selectedSemester.name }}</text><text aria-hidden="true">⌄</text></view>
+          </picker>
+          <view v-for="entry in selectedCourses" :key="entry.index" class="row course-row">
             <view class="item-main">
               <text class="item-name">{{ entry.course.name }}</text>
               <text class="meta">{{ entry.course.timeSlots.length }} 个上课时段</text>
             </view>
             <view class="actions">
-              <button size="mini" @click="editCourse(semester, entry.index)">编辑课程</button>
+              <button v-if="selectedSemester" size="mini" @click="editCourse(selectedSemester, entry.index)">编辑课程</button>
               <button size="mini" class="danger" @click="removeCourse(entry.index)">删除课程</button>
             </view>
           </view>
+          <text v-if="!selectedCourses.length" class="empty">{{ selectedSemester ? '该学期还没有课程' : '新增学期后可登记课程和上课时段' }}</text>
         </view>
-        <text v-if="!backup.settings.semesters.length" class="empty">新增学期后可登记课程和上课时段。</text>
-      </view>
+      </template>
 
       <view v-if="semesterDraft" class="panel">
         <text class="title">{{ semesterDraft.existing ? '编辑学期' : '新增学期' }}</text>
@@ -109,7 +139,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { DockPage } from '../../model/dock'
 import { deleteSemester, emptySchedule, saveSemester, validateSlot } from '../../model/schedule'
 import type { Course, ScheduleBackup, Semester, TimeSlot } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
@@ -126,13 +157,22 @@ const repeatRules = ['', '仅单周', '仅双周'] as const
 const repeatLabels = ['全部周次', '仅单周', '仅双周']
 const assessmentLabels = ['未设置', '考试', '考察', 'PnP']
 const backup = ref(emptySchedule())
+const semesterId = ref('')
+const semesterIndex = computed(() => Math.max(0, backup.value.settings.semesters.findIndex(term => term.id === semesterId.value)))
+const selectedSemester = computed(() => backup.value.settings.semesters[semesterIndex.value])
+const selectedCourses = computed(() => selectedSemester.value ? semesterCourses(selectedSemester.value.id) : [])
 const status = ref('')
 const semesterDraft = ref<SemesterDraft>()
 const courseDraft = ref<CourseDraft>()
 let slotKey = 0
 
 const props = defineProps<{ active: boolean }>()
-const emit = defineEmits<{ blocked: [value: boolean] }>()
+const emit = defineEmits<{ blocked: [value: boolean]; navigate: [page: DockPage] }>()
+
+function selectSemester(index: number) {
+  const semester = backup.value.settings.semesters[index]
+  if (semester) semesterId.value = semester.id
+}
 watch(() => Boolean(semesterDraft.value || courseDraft.value), value => emit('blocked', value), { flush: 'sync' })
 watch(() => props.active, active => {
   if (!active || semesterDraft.value || courseDraft.value) return
@@ -298,16 +338,26 @@ function applyChange(next: ScheduleBackup, message: string) {
 
 <style scoped>
 .screen { min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
-.manage { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
 .panel { background: var(--shell-panel); padding: 16px; border-radius: var(--shell-radius); }
+.list-panel { padding: 0 14px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .title { display: block; font-size: 20px; font-weight: 700; }
 .subtitle, .item-name { display: block; font-weight: 600; }
-.item, .slot { padding: 12px 0; margin-top: 12px; border-top: 1px solid var(--shell-line); }
-.item-main { flex: 1 1 140px; }
+.slot { padding: 12px 0; margin-top: 12px; border-top: 1px solid var(--shell-line); }
+.item, .course-row { padding: 11px 0; }
+.item + .item, .course-row + .course-row, picker + .course-row { border-top: 1px solid var(--shell-line); }
+.item-main { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .meta, .empty, .feedback { font-size: 13px; }
-.meta, .empty { display: block; margin-top: 5px; color: var(--shell-muted); }
-.course-heading, .course-row { padding: 9px 0 0 8px; }
+.meta, .empty { display: block; color: var(--shell-muted); }
+.meta { margin-top: 5px; }
+.empty { padding: 14px 0; }
+.navigation-row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 46px; margin: 0; padding: 8px 14px; box-sizing: border-box; text-align: left;
+  background: transparent; color: inherit; font-size: 14px; line-height: inherit; }
+.navigation-row::after, .section-header button::after { border: 0; }
+.navigation-row text:last-child { color: var(--shell-accent); }
+.picker-row { padding-inline: 0; }
+.section-header button { margin: 0; padding: 0 9px; color: var(--shell-accent); background: var(--shell-selection); }
 .actions, .form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button, .form-actions button, .row button { margin: 0; }
 .feedback { display: block; margin-bottom: 10px; color: #235482; }

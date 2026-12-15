@@ -1,8 +1,12 @@
 <template>
   <view class="app-shell screen" :class="{ dark }">
     <view class="content">
-      <view class="header page-heading">
-        <text class="page-title">校车</text>
+      <button class="small-action back" size="mini" :disabled="syncing" @click="emit('back')">‹ 首页</button>
+      <view class="page-header">
+        <view>
+          <text class="page-title">校车</text>
+          <text class="page-caption">通勤班次与预约记录</text>
+        </view>
         <!-- #ifdef APP-HARMONY -->
         <button size="mini" :disabled="syncing" @click="refresh()">查询校车</button>
         <!-- #endif -->
@@ -11,6 +15,7 @@
       <text class="page-caption">{{ demo ? '示例数据' : '联网查询请使用鸿蒙版。' }}</text>
       <!-- #endif -->
       <text v-if="status" class="page-caption" role="status">{{ status }}</text>
+      <view class="section-header"><text class="section-label">校车班次</text></view>
       <view class="group">
         <view class="controls">
           <button v-for="direction in directions" :key="direction" size="mini" :class="{ selected: selected === direction }"
@@ -25,7 +30,7 @@
           </text><text class="meta">{{ trip.open ? '可预约' : '暂不可约' }}</text></view>
         </view>
       </view>
-      <text class="section-title">我的预约</text>
+      <view class="section-header"><text class="section-label">我的预约</text></view>
       <view class="group">
         <text v-if="!reservations.length" class="empty">暂无预约记录</text>
         <view v-for="item in reservations" :key="item.id" class="row">
@@ -39,7 +44,9 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { localDateText } from '../../model/agenda'
+// #ifdef H5
+import { exampleBusSnapshot } from '../../model/campus-bus-example'
+// #endif
 import { loadSchedule } from '../../model/schedule-storage'
 import type { BusSnapshot } from '../../model/campus-bus'
 // #ifdef APP-HARMONY
@@ -48,7 +55,7 @@ import { openHarmonyBus } from '../../model/portal-app'
 // #endif
 
 const props = defineProps<{ active: boolean; demo: boolean }>()
-const emit = defineEmits<{ blocked: [value: boolean] }>()
+const emit = defineEmits<{ blocked: [value: boolean]; back: [] }>()
 const directions = ['全部方向', '长安 → 友谊', '友谊 → 长安']
 const selected = ref(directions[0])
 const snapshot = ref<BusSnapshot>()
@@ -70,13 +77,7 @@ watch(() => [props.active, props.demo] as const, ([active, demo]) => {
   if (!active) return
   try { dark.value = loadSchedule()?.settings.darkMode ?? false } catch { /* Use default theme. */ }
   // #ifdef H5
-  const date = localDateText()
-  snapshot.value = demo ? { owner: '', updatedAt: '', trips: [
-    { id: 'demo-1', route: '长安校区 → 友谊校区', date, time: '08:00', remaining: 4, open: true, note: '东门上车' },
-    { id: 'demo-2', route: '友谊校区 → 长安校区', date, time: '17:30', remaining: 0, open: false, note: '' },
-  ], reservations: [
-    { id: 'demo-3', route: '长安校区 → 友谊校区', date, time: '08:00', status: '待核验' },
-  ] } : undefined
+  snapshot.value = demo ? exampleBusSnapshot() : undefined
   // #endif
   // #ifdef APP-HARMONY
   snapshot.value = loadBusSnapshot()
@@ -118,10 +119,10 @@ async function refresh() {
 <style scoped>
 .screen { min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
 .content { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
-.header, .controls, .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.controls, .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 button { margin: 0; color: var(--shell-accent); background: var(--shell-selection); }
 button::after { border: 0; }
-.group { background: var(--shell-panel); border-radius: var(--shell-radius); padding: 12px; margin-top: 12px; }
+.group { background: var(--shell-panel); border-radius: var(--shell-radius); padding: 12px; }
 .controls { justify-content: flex-start; flex-wrap: wrap; margin-bottom: 8px; }
 .controls button { padding: 0 8px; font-size: 12px; background: var(--shell-bg); color: var(--shell-muted); }
 .controls .selected { color: var(--shell-accent); background: var(--shell-selection); }
@@ -129,7 +130,7 @@ button::after { border: 0; }
 .row + .row { border-top: 1px solid var(--shell-line); }
 .time { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .meta, .empty { display: block; color: var(--shell-muted); font-size: 12px; margin-top: 3px; }
-.section-title { display: block; margin-top: 15px; font-weight: 650; }
+.back { margin-bottom: 12px; }
 .end { text-align: right; white-space: nowrap; }
 .low { color: var(--shell-accent); font-weight: 700; }
 </style>

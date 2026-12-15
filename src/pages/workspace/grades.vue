@@ -1,14 +1,14 @@
 <template>
   <view class="screen app-shell" :class="{ dark: theme.darkMode }" :style="{ '--accent': theme.themeColor }">
-    <view class="grades">
-      <view class="header">
+    <view class="page-content">
+      <view class="page-header">
         <view>
           <text class="page-title">成绩</text>
           <!-- #ifdef H5 -->
-          <text v-if="book" class="subtitle">示例数据</text>
+          <text class="page-caption">共 {{ courseCount }} 门课程{{ book ? ' · 示例数据' : '' }}</text>
           <!-- #endif -->
           <!-- #ifdef APP-HARMONY -->
-          <text v-if="cached" class="subtitle">最近同步 {{ cached.updatedAt.slice(0, 10) }}</text>
+          <text class="page-caption">共 {{ courseCount }} 门课程{{ cached ? ' · ' + cached.updatedAt.slice(0, 10) + ' 同步' : '' }}</text>
           <!-- #endif -->
         </view>
         <!-- #ifdef H5 -->
@@ -47,8 +47,8 @@
         </view>
       </view>
 
-      <view class="section-heading">
-        <text>成绩明细</text>
+      <view class="section-header">
+        <text class="section-label">成绩明细</text>
         <picker v-if="book" :range="filters" range-key="name" :value="filterIndex" @change="selectSemester">
           <view class="filter">{{ filters[filterIndex].name }} ▾</view>
         </picker>
@@ -104,6 +104,7 @@ const grades = computed(() => {
   return bestGrades(semesterId ? records.filter(grade => grade.semesterId === semesterId) : records)
 })
 const average = computed(() => weightedScore(grades.value))
+const courseCount = computed(() => bestGrades(book.value?.grades ?? []).length)
 
 watch(syncing, value => emit('blocked', value), { flush: 'sync' })
 // #ifdef H5
@@ -192,11 +193,8 @@ function openGrade(grade: Grade) {
 <style scoped>
 .screen { --surface: var(--shell-panel); --muted: var(--shell-muted); --line: var(--shell-line); --action: var(--shell-selection);
   min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
-.grades { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
-.header, .section-heading, .metric, .grade-row { display: flex; align-items: center; justify-content: space-between; }
-.header { gap: 12px; margin-bottom: 14px; }
-.subtitle, .metric-label, .course-meta { color: var(--muted); font-size: 12px; }
-.subtitle { display: block; margin-top: 3px; }
+.metric, .grade-row { display: flex; align-items: center; justify-content: space-between; }
+.metric-label, .course-meta { color: var(--muted); font-size: 12px; }
 .notice { display: block; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
 .plain-button { margin: 0; background: var(--action); color: inherit; }
 .plain-button::after, .grade-row::after { border: 0; }
@@ -207,7 +205,6 @@ function openGrade(grade: Grade) {
   padding-left: 14px; border-left: 1px solid var(--line); }
 .metric { gap: 5px; padding: 7px 0; }
 .metric-value { white-space: nowrap; font-size: 15px; font-weight: 650; }
-.section-heading { gap: 10px; margin: 18px 0 8px; font-size: 14px; font-weight: 650; }
 .filter { padding: 6px 9px; border-radius: 6px; color: inherit; background: var(--action); font-size: 12px; }
 .list, .empty { background: var(--surface); border-radius: var(--shell-radius); }
 .empty { padding: 20px 12px; text-align: center; color: var(--muted); }

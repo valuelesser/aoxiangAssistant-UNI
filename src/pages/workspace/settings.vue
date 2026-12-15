@@ -1,9 +1,19 @@
 <template>
   <view class="app-shell screen" :class="{ dark }">
-    <view class="content">
-      <text class="page-title page-heading">设置</text>
+    <view class="page-content">
+      <view class="page-heading">
+        <text class="page-title">设置</text>
+        <text class="page-caption">账号、显示与数据</text>
+      </view>
 
-      <text class="section">外观</text>
+      <!-- #ifdef APP-HARMONY -->
+      <text class="section">账号与同步</text>
+      <view class="group">
+        <button class="row link" @click="emit('account')"><text>教务账号</text><text class="secondary">登录与退出 ›</text></button>
+      </view>
+      <!-- #endif -->
+
+      <text class="section">外观与启动</text>
       <view class="group">
         <view class="row"><text>深色模式</text><switch :checked="dark" color="#0066d8" @change="changeDark" /></view>
         <view class="row"><text>主题色</text>
@@ -12,13 +22,22 @@
               :aria-label="color.name" :style="{ backgroundColor: color.value }" @click="applyAppearance(dark, color.value)" />
           </view>
         </view>
-      </view>
-
-      <text class="section">启动</text>
-      <view class="group">
         <picker :range="startupPages" range-key="name" :value="startupIndex" @change="changeStartup">
           <view class="row"><text>默认启动页</text><text class="secondary">{{ startupPages[startupIndex].name }} ›</text></view>
         </picker>
+      </view>
+
+      <text class="section">数据</text>
+      <view class="group">
+        <button class="row link" @click="emit('navigate', 'index')">
+          <!-- #ifdef H5 -->
+          <text>课表导入与导出</text>
+          <!-- #endif -->
+          <!-- #ifndef H5 -->
+          <text>课表导入与同步</text>
+          <!-- #endif -->
+          <text class="secondary">›</text>
+        </button>
       </view>
 
       <text class="section">关于</text>
@@ -33,12 +52,13 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import type { DockPage } from '../../model/dock'
 import { emptySchedule } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
 import { readStartupPage, saveStartupPage, startupPages } from '../../model/preferences'
 
 const props = defineProps<{ active: boolean }>()
-const emit = defineEmits<{ appearance: [dark: boolean, accent: string] }>()
+const emit = defineEmits<{ appearance: [dark: boolean, accent: string]; account: []; navigate: [page: DockPage] }>()
 const colors = [
   { name: '蓝色', value: '#2F80ED' }, { name: '青色', value: '#00857A' },
   { name: '紫色', value: '#7952C5' }, { name: '玫红色', value: '#C63B65' },
@@ -95,11 +115,13 @@ function changeStartup(event: { detail: { value: string | number } }) {
 
 <style scoped>
 .screen { min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
-.content { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
 .section { display: block; margin: 15px 4px 6px; color: var(--shell-muted); font-size: 13px; }
 .group { padding: 0 13px; border-radius: var(--shell-radius); background: var(--shell-panel); }
 .row { min-height: 49px; padding: 4px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .row + .row { border-top: 1px solid var(--shell-line); }
+.group picker { border-top: 1px solid var(--shell-line); }
+.link { width: 100%; margin: 0; border-radius: 0; color: inherit; background: none; line-height: inherit; font-size: inherit; }
+.link::after { border: 0; }
 .colors { display: flex; align-items: center; gap: 8px; }
 .swatch { width: 27px; height: 27px; margin: 0; padding: 0; border-radius: 50%; }
 .swatch::after { border: 0; }

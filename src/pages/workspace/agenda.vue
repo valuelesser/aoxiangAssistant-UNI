@@ -1,24 +1,33 @@
 <template>
   <view class="screen app-shell" :class="{ dark: schedule?.settings.darkMode }">
-    <view class="content">
-      <text class="page-title page-heading">事项</text>
+    <view class="page-content">
+      <view class="page-heading">
+        <text class="page-title">事项</text>
+        <text class="page-caption">考试、日程与清单</text>
+      </view>
       <text v-if="status" class="status" role="status">{{ status }}</text>
 
       <template v-if="!eventDraft && !checklistDraft">
-        <view class="panel">
-          <view class="row">
-            <text class="title">考试安排</text>
-            <button size="mini" @click="showPastExams = !showPastExams">{{ showPastExams ? '未结束' : '全部考试' }}</button>
-          </view>
+        <view class="section-header">
+          <text class="section-label">考试信息</text>
+          <button size="mini" @click="showPastExams = !showPastExams">{{ showPastExams ? '未结束' : '全部考试' }}</button>
+        </view>
+        <view class="panel overview-panel">
           <button v-for="exam in listedExams" :key="exam.id" class="exam-entry" @click="showExamDetails(exam)">
             <text class="name exam-name">{{ exam.name }}</text>
             <text class="detail">{{ exam.date }} {{ exam.startTime }}{{ exam.endTime ? `–${exam.endTime}` : '' }} {{ exam.location }}</text>
           </button>
           <text v-if="!listedExams.length" class="detail">{{ showPastExams ? '暂无考试安排' : '暂无未结束考试' }}</text>
         </view>
-        <view class="panel">
-          <view class="row"><text class="title">手动日程</text><button size="mini" @click="editEvent()">新增日程</button></view>
-          <view v-for="entry in listedEvents" :key="entry.event.id" class="entry">
+        <view class="section-header">
+          <text class="section-label">{{ showAllEvents ? '全部日程' : '今日日程' }}</text>
+          <view class="actions">
+            <button size="mini" @click="showAllEvents = !showAllEvents">{{ showAllEvents ? '今天' : '全部日程' }}</button>
+            <button size="mini" @click="editEvent()">新增日程</button>
+          </view>
+        </view>
+        <view class="panel overview-panel">
+          <view v-for="entry in visibleEvents" :key="entry.event.id" class="entry">
             <view class="row">
               <text class="name" :style="{ borderColor: entry.event.color }">{{ entry.event.title }}</text>
               <view class="actions">
@@ -29,11 +38,13 @@
             <text class="detail">{{ entry.date }} · {{ entry.event.startTime }}–{{ entry.event.endTime }} · {{ entry.event.weekly ? `每周 · 连续${entry.event.repeatWeeks}周` : '仅一次' }}{{ entry.upcoming ? '' : ' · 已结束' }}</text>
             <text v-if="entry.event.note" class="detail">{{ entry.event.note }}</text>
           </view>
-          <text v-if="!listedEvents.length" class="detail">暂无手动日程</text>
+          <text v-if="!visibleEvents.length" class="detail">{{ showAllEvents ? '暂无手动日程' : '今天没有手动日程' }}</text>
         </view>
 
-        <view class="panel">
-          <view class="row"><text class="title">清单</text><button size="mini" @click="editChecklist()">新增清单</button></view>
+        <view class="section-header">
+          <text class="section-label">清单倒计时</text><button size="mini" @click="editChecklist()">新增清单</button>
+        </view>
+        <view class="panel overview-panel">
           <view v-for="checklist in sortedChecklists" :key="checklist.id" class="entry">
             <view class="row">
               <text class="name">{{ checklist.title }}</text>
@@ -107,7 +118,7 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { checklistComplete, clockMinutes, countdown, firstConflict, localDateText, nextOccurrence, normalizeEvent } from '../../model/agenda'
+import { checklistComplete, clockMinutes, countdown, eventsOn, firstConflict, localDateText, nextOccurrence, normalizeEvent } from '../../model/agenda'
 import type { Agenda, Checklist, ManualEvent } from '../../model/agenda'
 import { loadAgenda, persistAgenda } from '../../model/agenda-storage'
 import { classPeriodsOn } from '../../model/schedule'
@@ -123,6 +134,7 @@ const schedule = ref<ScheduleBackup>()
 const agenda = ref<Agenda>({ events: [], checklists: [] })
 const exams = ref<Exam[]>([])
 const showPastExams = ref(false)
+const showAllEvents = ref(false)
 const status = ref('')
 const now = ref(Date.now())
 const props = defineProps<{ active: boolean }>()
@@ -138,6 +150,13 @@ const listedEvents = computed(() => agenda.value.events.map(event => {
   return { event, date: next ?? event.date, upcoming: Boolean(next) }
 }).sort((a, b) => Number(b.upcoming) - Number(a.upcoming) || a.date.localeCompare(b.date)
   || a.event.startTime.localeCompare(b.event.startTime)))
+const visibleEvents = computed(() => {
+  if (showAllEvents.value) return listedEvents.value
+  const date = localDateText(new Date(now.value))
+  return eventsOn(agenda.value.events, new Date(date))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .map(event => ({ event, date, upcoming: true }))
+})
 const sortedChecklists = computed(() => [...agenda.value.checklists].sort((a, b) =>
   Number(checklistComplete(a)) - Number(checklistComplete(b)) || a.deadline.localeCompare(b.deadline)))
 const listedExams = computed(() => sortedExams(exams.value, showPastExams.value ? undefined : new Date(now.value)))
@@ -266,17 +285,21 @@ function apply(change: (current: Agenda) => void, message: string) {
 
 <style scoped>
 .screen { min-height: 100vh; color: var(--shell-text); background: var(--shell-bg); }
-.content { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
 .panel { padding: 14px; margin-bottom: 12px; border-radius: var(--shell-radius); background: var(--shell-panel); }
+.overview-panel { padding: 4px 14px; }
+.overview-panel > .detail { padding: 8px 0 12px; margin: 0; }
 .row, .actions, .form-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row { justify-content: space-between; }
 .row button, .actions button, .form-actions button { margin: 0; }
+.section-header button { margin: 0; padding: 0 9px; color: var(--shell-accent); background: var(--shell-selection); }
+.section-header button::after { border: 0; }
 .title { display: block; font-size: 19px; font-weight: 700; }
 .name { display: block; flex: 1; min-width: 90px; font-weight: 600; border-left: 3px solid #2f80ed; padding-left: 6px; }
 .detail, .status { display: block; margin-top: 7px; font-size: 13px; color: var(--shell-muted); }
 .status { margin: 0 0 9px; }
-.entry { border-top: 1px solid var(--shell-line); padding-top: 10px; margin-top: 10px; }
-.exam-entry { display: block; margin-top: 8px; padding: 8px 6px; color: inherit; background: transparent;
+.entry { padding: 10px 0; }
+.entry + .entry, .exam-entry + .exam-entry { border-top: 1px solid var(--shell-line); }
+.exam-entry { display: block; width: 100%; margin: 0; padding: 9px 0; border-radius: 0; color: inherit; background: transparent;
   text-align: left; line-height: 1.4; }
 .exam-entry::after { border: 0; }
 .exam-name { border-color: #c93542; }

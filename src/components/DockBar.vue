@@ -17,6 +17,7 @@ import type { DockPage } from '../model/dock'
 const props = defineProps<{ current: DockPage }>()
 const emit = defineEmits<{ select: [page: DockPage] }>()
 const items: Array<{ page: DockPage; label: string }> = [
+  { page: 'home', label: '首页' },
   { page: 'index', label: '课表' },
   // #ifdef H5 || APP-HARMONY
   { page: 'grades', label: '成绩' },
@@ -44,6 +45,12 @@ function select(page: DockPage) {
 .dock-button.selected { color: var(--shell-accent); background: var(--shell-selection); font-weight: 700; }
 .dock-button:active { opacity: .65; }
 .dock-icon { position: relative; width: 21px; height: 21px; box-sizing: border-box; }
+.icon-home > view:first-child { position: absolute; top: 3px; left: 5px; width: 11px; height: 11px;
+  border: solid currentColor; border-width: 1.6px 0 0 1.6px; border-radius: 2px; transform: rotate(45deg); }
+.icon-home > view:nth-child(2) { position: absolute; inset: 8px 3px 2px; border: solid currentColor;
+  border-width: 0 1.6px 1.6px; border-radius: 0 0 3px 3px; }
+.icon-home > view:last-child { position: absolute; bottom: 3px; left: 9px; width: 3px; height: 6px;
+  border-radius: 2px 2px 0 0; background: currentColor; }
 .icon-index, .icon-agenda, .icon-manage { border: 1.6px solid currentColor; border-radius: 5px; }
 .icon-index > view { position: absolute; background: currentColor; border-radius: 2px; }
 .icon-index > view:first-child { left: 0; right: 0; top: 5px; height: 1.5px; }
