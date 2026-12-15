@@ -4,12 +4,30 @@
       <view class="header">
         <view>
           <text class="title">成绩</text>
+          <!-- #ifdef H5 -->
           <text v-if="book" class="subtitle">示例数据</text>
+          <!-- #endif -->
+          <!-- #ifdef APP-HARMONY -->
+          <text v-if="cached" class="subtitle">最近同步 {{ cached.updatedAt.slice(0, 10) }}</text>
+          <!-- #endif -->
         </view>
+        <!-- #ifdef H5 -->
         <button size="mini" class="plain-button" @click="toggleExample">
           {{ book ? '清除示例' : '载入示例' }}
         </button>
+        <!-- #endif -->
+        <!-- #ifdef APP-HARMONY -->
+        <button size="mini" class="plain-button" :disabled="syncing" @click="syncGrades">
+          {{ syncing ? '同步中…' : '联网同步' }}
+        </button>
+        <!-- #endif -->
       </view>
+      <!-- #ifdef H5 -->
+      <text v-if="!book" class="notice">H5 可查看示例成绩。登录教务和同步成绩请使用鸿蒙版。</text>
+      <!-- #endif -->
+      <!-- #ifdef APP-HARMONY -->
+      <text v-if="status" class="notice" role="status">{{ status }}</text>
+      <!-- #endif -->
 
       <view class="summary">
         <view class="gpa">
@@ -58,10 +76,24 @@ import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { bestGrades, weightedScore } from '../../model/grades'
 import type { Grade, Gradebook } from '../../model/grades'
+// #ifdef H5
 import { exampleGradebook } from '../../model/grades-example'
+// #endif
+// #ifdef APP-HARMONY
+import { openHarmonyPortalGrades } from '../../model/portal-app'
+import { clearGradebook, loadGradebook, persistGradebook } from '../../model/grade-storage'
+import { mergeGradeSync } from '../../model/grades'
+import type { SavedGradebook } from '../../model/grades'
+import { localDateText } from '../../model/agenda'
+// #endif
 import { loadSchedule } from '../../model/schedule-storage'
 
 const book = ref<Gradebook>()
+// #ifdef APP-HARMONY
+const cached = ref<SavedGradebook>()
+const syncing = ref(false)
+const status = ref('')
+// #endif
 const filterIndex = ref(0)
 const theme = ref({ darkMode: false, themeColor: '#2F80ED' })
 const filters = computed(() => [{ id: '', name: '全部学期' }, ...(book.value?.semesters ?? [])])
@@ -77,7 +109,17 @@ onLoad(options => {
     const settings = loadSchedule()?.settings
     if (settings) theme.value = settings
   } catch { /* The grades preview can open with the default theme. */ }
+  // #ifdef H5
   if (options?.demo === '1') book.value = exampleGradebook
+  // #endif
+  // #ifdef APP-HARMONY
+  try {
+    cached.value = loadGradebook()
+    book.value = cached.value
+  } catch {
+    status.value = '本地成绩缓存无法读取，请重新同步。'
+  }
+  // #endif
 })
 
 function formatNumber(value: number | null, digits: number) {
@@ -89,10 +131,46 @@ function selectSemester(event: { detail: { value: string | number } }) {
   if (Number.isInteger(next) && next >= 0 && next < filters.value.length) filterIndex.value = next
 }
 
+// #ifdef H5
 function toggleExample() {
   filterIndex.value = 0
   book.value = book.value ? undefined : exampleGradebook
 }
+// #endif
+
+// #ifdef APP-HARMONY
+async function syncGrades() {
+  if (syncing.value) return
+  syncing.value = true
+  status.value = ''
+  try {
+    const result = await openHarmonyPortalGrades()
+    if (!result) return
+    const completed = result.terms.filter(term => term.grades !== null).length
+    if (!completed && result.portraitGpa === null && cached.value?.owner === result.owner) {
+      status.value = '教务本次未返回成绩，已保留上次记录。'
+      return
+    }
+    const next = mergeGradeSync(cached.value, result, localDateText())
+    if (cached.value && cached.value.owner !== result.owner) {
+      cached.value = undefined
+      book.value = undefined
+      filterIndex.value = 0
+      clearGradebook()
+    }
+    persistGradebook(next)
+    filterIndex.value = 0
+    cached.value = next
+    book.value = next
+    const failed = result.terms.length - completed
+    status.value = failed ? `已同步 ${completed} 个学期，${failed} 个学期未能读取。` : `已同步 ${completed} 个学期。`
+  } catch (error) {
+    status.value = error instanceof Error ? error.message : '教务成绩同步失败。'
+  } finally {
+    syncing.value = false
+  }
+}
+// #endif
 
 function semesterName(id: string) {
   return book.value?.semesters.find(semester => semester.id === id)?.name ?? ''
@@ -117,6 +195,7 @@ function openGrade(grade: Grade) {
 .title { display: block; font-size: 27px; font-weight: 700; }
 .subtitle, .metric-label, .course-meta { color: var(--muted); font-size: 12px; }
 .subtitle { display: block; margin-top: 3px; }
+.notice { display: block; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
 .plain-button { margin: 0; background: var(--action); color: inherit; }
 .plain-button::after, .grade-row::after { border: 0; }
 .summary { display: flex; align-items: stretch; padding: 14px 16px; border-radius: 8px; background: var(--surface); }

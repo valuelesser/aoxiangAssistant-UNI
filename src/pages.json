@@ -18,7 +18,7 @@
 				"navigationBarTitleText": "事项"
 			}
 		}
-		// #ifdef H5
+		// #ifdef H5 || APP-HARMONY
 		,{
 			"path": "pages/grades/index",
 			"style": {

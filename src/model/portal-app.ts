@@ -81,8 +81,11 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
 // #endif
 
 // #ifdef APP-HARMONY
+import gradesSource from './portal-grades-page.js?raw'
+import { parseGradeSync } from './grades'
+
 type HarmonyPortal = {
-  openPortal: (entry: string, script: string, accountMode: boolean) => string
+  openPortal: (entry: string, script: string, accountMode: boolean, grades: boolean) => string
   readPortal: () => string
   clearPortalSession: () => boolean
 }
@@ -97,9 +100,9 @@ function harmonyPortal(): HarmonyPortal {
   return harmonyModule
 }
 
-export async function openHarmonyPortalSchedule(accountMode = false): Promise<PortalScheduleResult | undefined> {
+async function runHarmonyPortal(script: string, accountMode: boolean, grades: boolean) {
   const portal = harmonyPortal()
-  const failure = portal.openPortal(portalEntry, `(${pageSource})(null, ${JSON.stringify(localDateText())})`, accountMode)
+  const failure = portal.openPortal(portalEntry, script, accountMode, grades)
   if (failure) throw new Error(failure)
   let json = ''
   for (;;) {
@@ -111,12 +114,28 @@ export async function openHarmonyPortalSchedule(accountMode = false): Promise<Po
       continue
     }
     if (message.startsWith('done:')) {
-      const payload = JSON.parse(json + message.slice(5))
-      if (payload.ok !== true) throw new Error(portalFailure(payload.stage))
-      return parsePortalSchedule(payload)
+      return JSON.parse(json + message.slice(5))
     }
     await new Promise(resolve => setTimeout(resolve, 350))
   }
+}
+
+export async function openHarmonyPortalSchedule(accountMode = false): Promise<PortalScheduleResult | undefined> {
+  const payload = await runHarmonyPortal(`(${pageSource})(null, ${JSON.stringify(localDateText())})`, accountMode, false)
+  if (!payload) return
+  if (payload.ok !== true) throw new Error(portalFailure(payload.stage))
+  return parsePortalSchedule(payload)
+}
+
+export async function openHarmonyPortalGrades() {
+  const payload = await runHarmonyPortal(gradesSource, false, true)
+  if (!payload) return
+  if (payload.ok !== true) {
+    const messages: Record<string, string> = { 'grade-page': '无法加载校方成绩页。', 'grade-terms': '未读取到成绩学期。',
+      'grade-student': '未识别当前学生，请重新登录教务系统。' }
+    throw new Error(messages[payload.stage] ?? '教务成绩读取失败。')
+  }
+  return parseGradeSync(payload)
 }
 
 export function clearHarmonyPortalSession(): void {

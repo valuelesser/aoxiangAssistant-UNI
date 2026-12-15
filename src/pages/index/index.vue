@@ -19,8 +19,10 @@
           <!-- #ifdef APP-HARMONY -->
           <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
-          <!-- #ifdef H5 -->
+          <!-- #ifdef H5 || APP-HARMONY -->
           <button size="mini" @click="openGrades">成绩</button>
+          <!-- #endif -->
+          <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
           <button v-if="backup" size="mini" @click="exportBackup">导出</button>
           <!-- #endif -->
@@ -135,6 +137,7 @@ import { openPortalSchedule } from '../../model/portal-app'
 // #endif
 // #ifdef APP-HARMONY
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
+import { clearGradebook } from '../../model/grade-storage'
 // #endif
 // #ifdef APP-PLUS || APP-HARMONY
 import { mergePortalSchedule } from '../../model/portal-schedule'
@@ -239,7 +242,7 @@ function openAgenda() {
   uni.navigateTo({ url: '/pages/agenda/index' })
 }
 
-// #ifdef H5
+// #ifdef H5 || APP-HARMONY
 function openGrades() {
   uni.navigateTo({ url: '/pages/grades/index' })
 }
@@ -399,7 +402,7 @@ function showPortalAccountMenu() {
 }
 
 function forgetPortalSession() {
-  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、课表、学期和考试。手动事项和主题设置会保留。',
+  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期和考试。手动事项和主题设置会保留。',
     success: response => {
       if (!response.confirm) return
       try {
@@ -409,13 +412,14 @@ function forgetPortalSession() {
         return
       }
       try {
+        clearGradebook()
         const next = emptySchedule()
         if (backup.value) next.settings = { ...backup.value.settings, semesters: [] }
         persistSchedule(next, [])
         backup.value = next
         exams.value = []
         selectSemester(0)
-        status.value = '已退出教务账号并清除课表与考试。'
+        status.value = '已退出教务账号并清除本地教务数据。'
       } catch {
         status.value = '已退出教务账号，课表和考试清理失败，请重试。'
       }

@@ -13,14 +13,16 @@ let offset = 0;
 let active = false;
 let requestId = 0;
 let entryMode = false;
+let gradeMode = false;
 
-export function openPortal(url: string, script: string, accountMode: boolean = false): string {
+export function openPortal(url: string, script: string, accountMode: boolean = false, grades: boolean = false): string {
   if (active || result) return '教务窗口正在使用中。';
   const context = getAbilityContext();
   if (!context || url !== ENTRY) return '无法打开教务登录窗口。';
   entryUrl = url;
   collectScript = script;
   entryMode = accountMode;
+  gradeMode = grades;
   active = true;
   const id = ++requestId;
   hilog.info(0x0001, 'AoxiangPortal', 'Opening campus sign-in');
@@ -39,6 +41,10 @@ export function getPortalAccountMode(): boolean {
   return entryMode;
 }
 
+export function getPortalGradeMode(): boolean {
+  return gradeMode;
+}
+
 export function getPortalScript(): string {
   return collectScript;
 }
@@ -53,6 +59,7 @@ export function finishPortal(id: number, message: string): void {
   entryUrl = '';
   collectScript = '';
   entryMode = false;
+  gradeMode = false;
   result = message;
   offset = 0;
   hilog.info(0x0001, 'AoxiangPortal', 'Portal closed with status %{public}s',

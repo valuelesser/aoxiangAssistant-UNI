@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { clearBrowserSession, finishPortal, getPortalAccountMode, getPortalEntry, getPortalRequestId,
+import { clearBrowserSession, finishPortal, getPortalAccountMode, getPortalEntry, getPortalGradeMode, getPortalRequestId,
   getPortalScript } from '../entryability/EducationPortal';
 import { EducationAuthError, educationSessionUrl, obtainToken, SmsChallenge, startLogin, usableToken,
   validateSms, validateToken } from '../entryability/EducationAuth';
@@ -10,6 +10,7 @@ import { deviceId, readAccount, saveAccount } from '../entryability/EducationVau
 const CAMPUS_HTTPS = /^https:\/\/(?:[a-z0-9-]+\.)*nwpu\.edu\.cn(?::443)?(?:[/?#]|$)/;
 const STUDENT_PAGE = /^https:\/\/jwxt\.nwpu\.edu\.cn(?::443)?\/student\/(?!sso-login(?:[/?#]|$)|login(?:[/?#]|$))/;
 const COURSE_URL = 'https://jwxt.nwpu.edu.cn/student/for-std/course-table';
+const GRADES_URL = 'https://jwxt.nwpu.edu.cn/student/for-std/grade/sheet/';
 
 @Entry
 @Component
@@ -20,7 +21,8 @@ struct EducationPortal {
   private readTimer: number = -1;
   private generation: number = 0;
   private completed: boolean = false;
-  private openedCoursePage: boolean = false;
+  private openedTargetPage: boolean = false;
+  private gradeMode: boolean = getPortalGradeMode();
   private challenge: SmsChallenge | undefined;
   private authenticationAttempt: number = 0;
   private failures: number = 0;
@@ -198,25 +200,28 @@ struct EducationPortal {
 
   private async collect(url: string): Promise<void> {
     if (this.collecting || this.completed || !STUDENT_PAGE.test(url)) return;
-    if (!this.openedCoursePage && !url.startsWith(COURSE_URL)) {
-      this.openedCoursePage = true;
+    const target = this.gradeMode ? GRADES_URL : COURSE_URL;
+    if (!this.openedTargetPage && !url.startsWith(target)) {
+      this.openedTargetPage = true;
       try {
-        this.controller.loadUrl(COURSE_URL);
+        this.controller.loadUrl(target);
         return;
       } catch {
         hilog.warn(0x0001, 'AoxiangPortal', 'Cannot navigate to the timetable');
       }
     }
-    hilog.info(0x0001, 'AoxiangPortal', 'Started timetable collection');
+    hilog.info(0x0001, 'AoxiangPortal', 'Started %{public}s collection', this.gradeMode ? 'grades' : 'timetable');
     this.collecting = true;
     const generation = ++this.generation;
     const deadline = Date.now() + 70000;
     try {
       // Return immediately from the injected call. Read the eventual value on this same document.
-      await this.controller.runJavaScript(`window.__aoxiangPortalResult = ''; void (${getPortalScript()}); true;`);
+      const script = this.gradeMode
+        ? `(${getPortalScript()})(${JSON.stringify(deviceId(this.abilityContext()))})` : getPortalScript();
+      await this.controller.runJavaScript(`window.__aoxiangPortalResult = ''; void (${script}); true;`);
       await this.readResult(generation, deadline);
     } catch {
-      if (generation === this.generation) this.close('error:无法启动教务课表采集。');
+      if (generation === this.generation) this.close('error:无法启动教务数据采集。');
     }
   }
 
@@ -236,7 +241,7 @@ struct EducationPortal {
           return;
         }
         if (payload.startsWith('{"ok":true,')) {
-          hilog.info(0x0001, 'AoxiangPortal', 'Exam table status %{public}s',
+          if (!this.gradeMode) hilog.info(0x0001, 'AoxiangPortal', 'Exam table status %{public}s',
             payload.endsWith('"examRows":null}') ? 'unavailable' : 'received');
           try {
             webview.WebCookieManager.saveCookieSync();
@@ -244,14 +249,14 @@ struct EducationPortal {
             // Current WebView authentication remains available in memory.
           }
         } else {
-          const stage = payload.match(/"stage":"(course-page|semester|student|timetable|session|size)"/)?.[1];
-          hilog.warn(0x0001, 'AoxiangPortal', 'Timetable collection failed at %{public}s', stage ?? 'unknown');
+          const stage = payload.match(/"stage":"(course-page|semester|student|timetable|session|size|grade-page|grade-terms|grade-student)"/)?.[1];
+          hilog.warn(0x0001, 'AoxiangPortal', 'Collection failed at %{public}s', stage ?? 'unknown');
         }
         this.close(payload);
         return;
       }
       if (Date.now() >= deadline) {
-        this.close('error:教务课表读取超时。');
+        this.close('error:教务数据读取超时。');
         return;
       }
       this.readTimer = setTimeout(() => {
@@ -277,7 +282,8 @@ struct EducationPortal {
     Column() {
       Row({ space: 12 }) {
         Button('关闭').onClick(() => this.close('cancel'))
-        Text(this.collecting ? '正在读取课表与考试…' : '教务登录与课表同步')
+        Text(this.gradeMode ? (this.collecting ? '正在读取成绩…' : '教务登录与成绩同步')
+          : (this.collecting ? '正在读取课表与考试…' : '教务登录与课表同步'))
           .fontSize(18)
           .fontWeight(FontWeight.Medium)
       }
