@@ -47,7 +47,7 @@
 
 - 首包签名安装后启动闪退。HarmonyOS 真机经无线 HDC 复现，日志在 `getManifest` 报文件不存在。检查 HAP 和同版本运行库确认，首包把 uni-app 资源放在 `resources/resfile/apps/HBuilder`，而 `getResourceWWWPath` 从 `resources/resfile/apps/HBuilder/www` 加载。首包 `dist/AoxiangAssistant-6ee60b7-harmony-debug-unsigned.hap` 已被新版取代。
 - 执行 `pwsh -File scripts/build-harmony-preview.ps1` 可生成独立 DevEco 工程 `dist/native-harmony-preview` 和 `dist/AoxiangAssistant-harmony-1000001-debug-unsigned.hap`。脚本构建后检查 `www` 下的启动清单、App 脚本和入口 HTML。包名为 `com.valuelesser.aoxiangassistant.uniapp`，版本号递增至 `1000001`，前端资源版本递增至 `101`。重新生成可通过 `-NativeProject`、`-NativeVersion` 和 `-ResourceVersion` 指定新目录和版本。
-- 新版原生工程使用 uni-app 5.39 资源和 OHPM `@dcloudio/uni-app-runtime@5.38.2026112501`，目标与兼容版本为 API 24。已通过 DevEco 构建和 HAP 内启动资源检查。无线 HDC 尝试覆盖时，设备以 `9568320` 拒绝未签名包。须用与当前已安装版本相同且对目标设备有效的调试签名覆盖；新版启动与版本兼容性待实测。[鸿蒙调试签名](https://uniapp.dcloud.net.cn/tutorial/harmony/runbuild)
+- 新版原生工程使用 uni-app 5.39 资源和 OHPM `@dcloudio/uni-app-runtime@5.38.2026112501`，目标与兼容版本为 API 24。已通过 DevEco 构建和 HAP 内启动资源检查。用户签名安装并打开后，无线 HDC 确认设备已运行 `1000001`；ArkWeb 报告页面展示与加载结束并收到触摸事件，进程持续运行，未再记录首包的缺文件异常。此结果覆盖本次启动验证。[鸿蒙调试签名](https://uniapp.dcloud.net.cn/tutorial/harmony/runbuild)
 
 ## 验证记录
 
