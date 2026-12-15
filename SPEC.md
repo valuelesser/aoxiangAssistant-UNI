@@ -43,6 +43,12 @@
 
 每次代码改动都更新本文件，写清对应 RPD 编号、实现范围、实际验证结果及待验收项。代码与 SPEC 放在同一次提交中，并推送到 `origin`。构建通过和真机通过分别记录。
 
+## 鸿蒙首个验证包
+
+- 源码基线为 `6ee60b7`，原生工程位于本地 `dist/native-harmony`，HAP 为 `dist/AoxiangAssistant-6ee60b7-harmony-debug-unsigned.hap`。包名 `com.valuelesser.aoxiangassistant.uniapp`，调试模式，8,990,641 字节。
+- 原生工程使用 DevEco 命令行空工程、uni-app 5.39 资源和 OHPM `@dcloudio/uni-app-runtime@5.38.2026112501`，目标与兼容版本设为 API 24。Hvigor 完成 ArkTS 编译和 HAP 打包，包内核对了能力清单、ArkTS 字节码、ARM64 运行库和 uni-app 资源。运行时与编译器的版本差异仍需启动测试确认。[鸿蒙离线工程配置](https://nativesupport.dcloud.net.cn/AppDocs/usesdk/harmony)
+- 真机安装需用匹配包名和目标设备的鸿蒙调试签名。在 DevEco Studio 打开生成的原生工程，通过签名配置后重新构建。当前未连接鸿蒙设备，签名及安装验收待完成。该包用于验证本地课表、管理、事项等功能；鸿蒙教务同步尚在待实现范围。[鸿蒙调试签名](https://uniapp.dcloud.net.cn/tutorial/harmony/runbuild#signing)
+
 ## 验证记录
 
 | 日期 | 交付 | 验证 |
