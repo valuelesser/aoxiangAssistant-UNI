@@ -4,10 +4,7 @@
       <view class="header page-heading">
         <text class="page-title">校车</text>
         <!-- #ifdef APP-HARMONY -->
-        <view class="controls">
-          <button size="mini" :disabled="syncing" @click="refresh(true)">验证账号</button>
-          <button size="mini" :disabled="syncing" @click="refresh()">查询校车</button>
-        </view>
+        <button size="mini" :disabled="syncing" @click="refresh()">查询校车</button>
         <!-- #endif -->
       </view>
       <!-- #ifdef H5 -->
@@ -87,13 +84,13 @@ watch(() => [props.active, props.demo] as const, ([active, demo]) => {
 }, { immediate: true })
 
 // #ifdef APP-HARMONY
-async function refresh(accountMode = false) {
+async function refresh() {
   if (syncing.value) return
   syncing.value = true
   status.value = ''
   emit('blocked', true)
   try {
-    const incoming = await openHarmonyBus(accountMode)
+    const incoming = await openHarmonyBus()
     if (!incoming) return
     const previous = snapshot.value
     if (previous && previous.owner !== incoming.owner) {

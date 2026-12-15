@@ -1,31 +1,28 @@
 /* Polls in the authenticated bus page and only calls read-only query endpoints. */
-function readCampusBus(installation, verifiedAccount = '', unifiedToken = '') {
+function readCampusBus(installation) {
   if (location.origin !== 'https://hq-bus.nwpu.edu.cn' || !/^\/h5(?:\/|$)/.test(location.pathname)) return ''
   if (window.__aoxiangBusResult) return window.__aoxiangBusResult
-  let websiteAccount = ''
-  try { websiteAccount = localStorage.getItem('NO')?.trim() || '' } catch { /* Use the verified account if available. */ }
-  let identity = websiteAccount || verifiedAccount
-  if (!identity) {
-    window.__aoxiangBusStage = 'waiting-identity'
+  const handoff = [window.__aoxiangBusEntryHash, location.hash]
+    .find(hash => typeof hash === 'string' && /^#\/schoolBusBookingHome\?/.test(hash))
+  // Only use this window's identity from the official portal handoff.
+  const identity = handoff ? new URLSearchParams(handoff.slice(handoff.indexOf('?') + 1)).get('NO')?.trim() : ''
+  if (!identity || !/^[\w.-]{1,64}$/.test(identity)) {
     if (/未找到(?:该)?用户|用户不存在|工号不存在|账号不存在/.test(document.body?.innerText ?? '')) {
       return '{"ok":false,"stage":"account"}'
     }
     return ''
   }
-  if (!/^[a-f0-9]{32}$/.test(installation) || window.__aoxiangBusReading) return ''
+  if (!/^[a-f0-9]{32}$/.test(installation) || window.__aoxiangBusReading || !document.querySelector('#app')) return ''
   window.__aoxiangBusReading = true
-  window.__aoxiangBusStage = 'querying'
   let failure = ''
 
   async function post(path, fields) {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 8000)
     try {
-      const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }
-      if (unifiedToken) headers['x-cas-token'] = unifiedToken
       const response = await fetch(path, {
         method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        headers,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: new URLSearchParams({ ...fields, no: identity }), signal: ctrl.signal,
       })
       if (!response.ok) {
@@ -122,25 +119,15 @@ function readCampusBus(installation, verifiedAccount = '', unifiedToken = '') {
       try {
         await post('/api/GetIcon', { GH: identity })
       } catch (error) {
-        if (error instanceof Error && error.message === 'unknown-account' && verifiedAccount && identity !== verifiedAccount) {
-          identity = verifiedAccount
-          failure = ''
+        // A rejected account is authoritative. Other menu failures do not prevent read-only queries.
+        if (error instanceof Error && error.message === 'unknown-account') {
+          window.__aoxiangBusResult = '{"ok":false,"stage":"account"}'
+          return
         }
       }
-      const query = () => Promise.all([getTrips().catch(() => null), getReservations().catch(() => null)])
-      let [trips, reservations] = await query()
-      if (!trips && !reservations && failure === 'account' && verifiedAccount && identity !== verifiedAccount) {
-        identity = verifiedAccount
-        failure = ''
-        const retried = await query()
-        trips = retried[0]
-        reservations = retried[1]
-      }
+      const [trips, reservations] = await Promise.all([getTrips().catch(() => null), getReservations().catch(() => null)])
       const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(installation + ':' + identity))
       const owner = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
-      if (verifiedAccount && (trips || reservations)) {
-        try { localStorage.setItem('aoxiang.bus-confirmed:' + verifiedAccount, identity) } catch { /* Snapshot is still usable. */ }
-      }
       const result = !trips && !reservations && failure ? JSON.stringify({ ok: false, stage: failure })
         : JSON.stringify({ ok: true, owner, trips, reservations })
       window.__aoxiangBusResult = new TextEncoder().encode(result).length <= 1200000 ? result : '{"ok":false}'

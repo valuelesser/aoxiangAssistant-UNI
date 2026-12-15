@@ -92,7 +92,7 @@ import type { BalanceService } from './campus-balances'
 const serviceEntries = {
   electricity: 'https://yktapp.nwpu.edu.cn/berserker-auth/cas/login/supwisdom?targetUrl=https%3A%2F%2Fyktapp.nwpu.edu.cn%2Fplat',
   network: 'https://zizhu.nwpu.edu.cn:8900/home',
-  bus: 'https://hq-bus.nwpu.edu.cn/h5/',
+  bus: 'https://hq-bus.nwpu.edu.cn/bs',
 }
 
 type HarmonyPortal = {
@@ -156,11 +156,11 @@ export async function openHarmonyBalance(service: BalanceService): Promise<numbe
   return payload.value
 }
 
-export async function openHarmonyBus(accountMode = false) {
-  const payload = await runHarmonyPortal(busSource, accountMode, false, 'bus')
+export async function openHarmonyBus() {
+  const payload = await runHarmonyPortal(busSource, false, false, 'bus')
   if (!payload) return
   if (payload.ok !== true) {
-    if (payload.stage === 'account') throw new Error('校车系统未找到当前账号，请核对翱翔门户账号及校车使用权限。')
+    if (payload.stage === 'account') throw new Error('校车系统未找到当前账号，请在校方页面核对所用账号和校车权限。')
     if (payload.stage === 'session') throw new Error('校车系统未接受当前登录，请重新验证后查询。')
     throw new Error('校车查询失败，已保留本地数据。')
   }

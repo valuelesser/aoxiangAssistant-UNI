@@ -6,7 +6,7 @@ import { clearAccount } from './EducationVault';
 const ENTRY = 'https://jwxt.nwpu.edu.cn/student/sso-login';
 const ELECTRICITY = 'https://yktapp.nwpu.edu.cn/berserker-auth/cas/login/supwisdom?targetUrl=https%3A%2F%2Fyktapp.nwpu.edu.cn%2Fplat';
 const NETWORK = 'https://zizhu.nwpu.edu.cn:8900/home';
-const BUS = 'https://hq-bus.nwpu.edu.cn/h5/';
+const BUS = 'https://hq-bus.nwpu.edu.cn/bs';
 const CHUNK_SIZE = 16000;
 
 let entryUrl = '';

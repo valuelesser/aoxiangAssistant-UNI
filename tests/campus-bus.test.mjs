@@ -7,17 +7,18 @@ import { mergeBusSync, parseBusSync } from '../src/model/campus-bus.ts'
 
 test('collects commuter trips and deduplicates personal reservations without exporting identity', async () => {
   const script = await readFile(new URL('../src/model/portal-bus-page.js', import.meta.url), 'utf8')
-  const window = {}
+  const window = { __aoxiangBusEntryHash: '#/schoolBusBookingHome?NO=test-student-identity' }
   const requests = []
   const appointment = { YYDH: 'order-private', XLMC: '长安 → 友谊', CCRQ: '2026/12/15', FCSJ: '8:00', YYZT: '待核验' }
-  const context = { window, location: { origin: 'https://hq-bus.nwpu.edu.cn', pathname: '/h5/' },
-    localStorage: { getItem: () => 'test-student-identity' }, URLSearchParams, AbortController, setTimeout,
+  const context = { window, location: { origin: 'https://hq-bus.nwpu.edu.cn', pathname: '/h5/', hash: '#/myAppointment' },
+    document: { querySelector: () => ({}) }, URLSearchParams, AbortController, setTimeout,
     clearTimeout, TextEncoder, crypto: webcrypto,
     async fetch(path, options) {
       assert.equal(options.method, 'POST')
       assert.equal(options.credentials, 'same-origin')
       assert.equal(options.redirect, 'error')
-      assert.equal(options.headers['x-cas-token'], 'fixture-unified-token')
+      assert.equal(options.headers['x-cas-token'], undefined)
+      assert.equal(options.body.get('no'), 'test-student-identity')
       requests.push(path)
       const data = path.endsWith('GetMyAppointment') ? { list: [appointment] }
         : path.endsWith('GetRouteByType') ? { filteredBusRoutes: [{ Objid: 'route', Name: '长安 → 友谊' }] }
@@ -25,7 +26,7 @@ test('collects commuter trips and deduplicates personal reservations without exp
       return { ok: true, json: async () => ({ isSuccess: true, data }) }
     },
   }
-  const invoke = `(${script})('${'ab'.repeat(16)}', '', 'fixture-unified-token')`
+  const invoke = `(${script})('${'ab'.repeat(16)}')`
   assert.equal(runInNewContext(invoke, { ...context, location: { origin: 'https://example.org' } }), '')
   assert.equal(runInNewContext(invoke, context), '')
   for (let attempt = 0; attempt < 100 && !window.__aoxiangBusResult; attempt++) {
@@ -33,7 +34,6 @@ test('collects commuter trips and deduplicates personal reservations without exp
   }
   assert.ok(!window.__aoxiangBusResult.includes('test-student-identity'))
   assert.ok(!window.__aoxiangBusResult.includes('order-private'))
-  assert.ok(!window.__aoxiangBusResult.includes('fixture-unified-token'))
   const result = parseBusSync(JSON.parse(runInNewContext(invoke, context)))
   assert.equal(result.reservations.length, 1)
   assert.equal(result.reservations[0].date, '2026-12-15')
@@ -51,35 +51,31 @@ test('preserves failed sections only for the same bus account and accepts succes
   assert.deepEqual(mergeBusSync(previous, { owner: 'b'.repeat(64), trips: [], reservations: null }, 'second').reservations, [])
 })
 
-test('falls back only to the verified account when the bus site rejects its cached identity', async () => {
+test('rejects stale storage and reports a rejected identity from the official handoff', async () => {
   const script = await readFile(new URL('../src/model/portal-bus-page.js', import.meta.url), 'utf8')
   const window = {}
-  const ids = []
-  const verified = new Map()
-  const context = { window, location: { origin: 'https://hq-bus.nwpu.edu.cn', pathname: '/h5/' },
-    localStorage: { getItem: () => 'expired-site-id', setItem: (key, value) => verified.set(key, value) },
+  const requests = []
+  const location = { origin: 'https://hq-bus.nwpu.edu.cn', pathname: '/h5/', hash: '#/myAppointment?NO=stale' }
+  const context = { window, location, document: { querySelector: () => ({}) },
+    localStorage: { getItem: () => 'expired-site-id' },
     URLSearchParams, AbortController, setTimeout,
     clearTimeout, TextEncoder, crypto: webcrypto,
     async fetch(path, options) {
       const id = options.body.get('no')
-      ids.push([path, id])
-      if (id === 'expired-site-id') return { ok: true, json: async () => ({
-        isSuccess: path.endsWith('GetIcon'), data: { msg: '未找到该用户' },
-      }) }
-      return { ok: true, json: async () => ({ isSuccess: true,
-        data: path.endsWith('GetRouteByType') ? { filteredBusRoutes: [] } : { list: [] } }) }
+      requests.push([path, id])
+      return { ok: true, json: async () => ({ isSuccess: false, data: { msg: '未找到该用户' } }) }
     },
   }
-  const invoke = `(${script})('${'cd'.repeat(16)}', 'verified-id')`
+  const invoke = `(${script})('${'cd'.repeat(16)}')`
+  assert.equal(runInNewContext(invoke, context), '')
+  assert.deepEqual(requests, [])
+  location.hash = '#/schoolBusBookingHome?NO=service-id'
   assert.equal(runInNewContext(invoke, context), '')
   for (let attempt = 0; attempt < 100 && !window.__aoxiangBusResult; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5))
   }
   const result = JSON.parse(runInNewContext(invoke, context))
-  assert.equal(result.ok, true)
-  assert.deepEqual(result.trips, [])
-  assert.deepEqual(result.reservations, [])
-  assert.equal(ids.filter(([, id]) => id === 'verified-id').length, 3)
-  assert.equal(verified.get('aoxiang.bus-confirmed:verified-id'), 'verified-id')
-  assert.ok(!window.__aoxiangBusResult.includes('verified-id'))
+  assert.deepEqual(result, { ok: false, stage: 'account' })
+  assert.deepEqual(requests, [['/api/GetIcon', 'service-id']])
+  assert.ok(!window.__aoxiangBusResult.includes('service-id'))
 })
