@@ -1,5 +1,5 @@
 <template>
-  <view class="app-shell home">
+  <view class="app-shell home" :class="{ hidden: !shown }">
     <view class="page-content">
       <view class="page-header">
         <view>
@@ -110,16 +110,18 @@ import { loadGradebook } from '../../model/grade-storage'
 import { loadBusSnapshot } from '../../model/campus-bus'
 // #endif
 
-const props = defineProps<{ active: boolean; demo: boolean }>()
+const props = defineProps<{ shown: boolean; active: boolean; demo: boolean }>()
 const emit = defineEmits<{ navigate: [page: DockPage]; blocked: [value: boolean] }>()
 const backup = ref<ScheduleBackup>()
 const exams = ref<Exam[]>([])
 const events = ref<ManualEvent[]>([])
 const dateText = ref(localDateText())
 const date = computed(() => new Date(dateText.value))
-const dateLabel = computed(() => new Intl.DateTimeFormat('zh-CN', {
-  month: 'numeric', day: 'numeric', weekday: 'short', timeZone: 'UTC',
-}).format(date.value))
+const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const dateLabel = computed(() => {
+  const day = date.value
+  return `${day.getUTCMonth() + 1}月${day.getUTCDate()}日 ${weekdays[day.getUTCDay()]}`
+})
 const status = ref('')
 const semester = computed(() => {
   const terms = backup.value?.settings.semesters ?? []
@@ -187,13 +189,14 @@ watch(() => [props.active, props.demo] as const, ([active, demo]) => {
   // #endif
   // #ifdef APP-HARMONY
   try { book.value = loadGradebook() } catch { book.value = undefined }
-  buses.value = loadBusSnapshot()
+  try { buses.value = loadBusSnapshot() } catch { buses.value = undefined }
   // #endif
 }, { immediate: true })
 </script>
 
 <style scoped>
 .home { min-height: 100vh; color: var(--shell-text); background: var(--shell-bg); }
+.home.hidden { display: none; }
 .overview { overflow: hidden; }
 .grade-metric { padding: 13px; min-width: 0; }
 .grade-metric + .grade-metric { border-left: 1px solid var(--shell-line); }

@@ -1,6 +1,6 @@
 <template>
   <view class="workspace app-shell" :class="{ dark }" :style="accent ? { '--shell-accent': accent } : undefined">
-    <Home v-if="visited.has('home')" v-show="current === 'home'" :active="active('home')" :demo="demo"
+    <Home v-if="visited.has('home')" :shown="current === 'home'" :active="active('home')" :demo="demo"
       @navigate="select" @blocked="blocked.home = $event" />
     <Timetable v-if="visited.has('index')" v-show="current === 'index'" ref="timetable" :active="active('index')"
       @manage="select('manage')" @blocked="blocked.index = $event" @appearance="setAppearance" />

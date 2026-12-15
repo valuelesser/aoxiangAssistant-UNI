@@ -4,7 +4,7 @@ import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 export type DockPage = 'home' | 'index' | 'grades' | 'agenda' | 'manage' | 'bus' | 'settings'
 
 export function useWorkspacePage() {
-  const visible = ref(false)
+  const visible = ref(true)
   const demo = ref(false)
   onShow(() => { visible.value = true })
   onHide(() => { visible.value = false })

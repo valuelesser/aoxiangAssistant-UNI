@@ -61,9 +61,13 @@ const active = ref<BalanceService>()
 const status = ref<Partial<Record<BalanceService, string>>>({})
 watch(() => props.pageActive, value => {
   if (!value) return
-  balances.value = { electricity: readBalance('electricity'), network: readBalance('network') }
-  threshold.value = readThreshold()
-  status.value = {}
+  try {
+    balances.value = { electricity: readBalance('electricity'), network: readBalance('network') }
+    threshold.value = readThreshold()
+    status.value = {}
+  } catch {
+    status.value = { network: '本地余额读取失败。', electricity: '本地电量读取失败。' }
+  }
 }, { immediate: true })
 
 async function refresh(service: BalanceService) {
