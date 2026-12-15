@@ -31,6 +31,7 @@ struct EducationPortal {
   private campusService: string = getPortalCampusService();
   private installation: string = '';
   private verifiedBusAccount: string = '';
+  private busToken: string = '';
   private challenge: SmsChallenge | undefined;
   private authenticationAttempt: number = 0;
   private failures: number = 0;
@@ -62,10 +63,11 @@ struct EducationPortal {
       if (account) {
         this.knownAccount = account.username;
         this.username = account.username;
+        if (this.campusService === 'bus') this.verifiedBusAccount = account.username;
       }
       if (!this.accountMode && account && usableToken(account.token)) {
         if (this.campusService === 'bus') {
-          this.verifiedBusAccount = account.username;
+          this.busToken = account.token;
           hilog.info(0x0001, 'AoxiangPortal', 'Bus starting with saved unified token');
         }
         this.entry = this.campusService === 'electricity'
@@ -98,6 +100,7 @@ struct EducationPortal {
   private showWebLogin(url: string = ''): void {
     this.clearLoginFields();
     this.busAtCas = false;
+    if (!url && this.campusService === 'bus') this.busToken = '';
     this.entry = url || (this.campusService === 'bus' ? educationSessionUrl(this.credentialEntry, '') : this.credentialEntry);
     this.accountMode = false;
   }
@@ -125,6 +128,7 @@ struct EducationPortal {
       try {
         this.controller.loadUrl(ssoEntry);
         this.entry = ssoEntry;
+        this.busToken = '';
         hilog.info(0x0001, 'AoxiangPortal', 'Bus retrying with browser SSO');
         return true;
       } catch {
@@ -200,7 +204,10 @@ struct EducationPortal {
       clearBrowserSession();
       const saved = await saveAccount(context, { username, password, token });
       if (attempt !== this.authenticationAttempt) return;
-      if (this.campusService === 'bus') this.verifiedBusAccount = username;
+      if (this.campusService === 'bus') {
+        this.verifiedBusAccount = username;
+        this.busToken = token;
+      }
       this.notice = saved ? '账号已加密保存。' : '本次会话可用，账号未能加密保存。';
       hilog.info(0x0001, 'AoxiangPortal', 'Unified account verified, stored=%{public}s', saved ? 'yes' : 'no');
       this.showWebLogin(educationSessionUrl(this.credentialEntry, token));
@@ -274,6 +281,22 @@ struct EducationPortal {
     return this.campusService === 'network' ? NETWORK_HOME.test(url) : CARD_PAGE.test(url);
   }
 
+  private seedBusIdentity(): ScriptItem[] {
+    if (this.campusService !== 'bus' || !this.verifiedBusAccount) return [];
+    const account = JSON.stringify(this.verifiedBusAccount);
+    return [{
+      scriptRules: ['https://hq-bus.nwpu.edu.cn'],
+      script: `(() => {
+        if (location.origin !== 'https://hq-bus.nwpu.edu.cn' || window.top !== window) return;
+        try {
+          const account = ${account};
+          const confirmed = localStorage.getItem('aoxiang.bus-confirmed:' + account);
+          localStorage.setItem('NO', confirmed || account);
+        } catch {}
+      })();`
+    }];
+  }
+
   private async pollService(generation: number, deadline: number): Promise<void> {
     if (generation !== this.generation) return;
     try {
@@ -282,7 +305,8 @@ struct EducationPortal {
         return;
       }
       const argument = this.campusService === 'bus'
-        ? JSON.stringify(this.installation) + ',' + JSON.stringify(this.verifiedBusAccount) : JSON.stringify(this.campusService);
+        ? [this.installation, this.verifiedBusAccount, this.busToken].map(value => JSON.stringify(value)).join(',')
+        : JSON.stringify(this.campusService);
       const raw = await this.controller.runJavaScript(`(${getPortalScript()})(${argument})`);
       if (generation !== this.generation) return;
       const result = raw && raw !== 'null' ? JSON.parse(raw) as string : '';
@@ -379,7 +403,7 @@ struct EducationPortal {
           : (this.collecting ? '正在读取课表与考试…' : '教务登录与课表同步'))
           .fontSize(18)
           .fontWeight(FontWeight.Medium)
-        if (this.campusService === 'bus' && this.busAtCas && !this.accountMode) {
+        if (this.campusService === 'bus' && !this.initializing && !this.accountMode && (this.busAtCas || !this.verifiedBusAccount)) {
           Button('门户账号').fontSize(13).onClick(() => {
             this.stopCollecting();
             this.authMessage = '验证后可保存统一会话，供之后的校车查询使用。';
@@ -430,6 +454,7 @@ struct EducationPortal {
         .fileAccess(false)
         .enableAutoFill(false)
         .domStorageAccess(true)
+        .javaScriptOnDocumentStart(this.seedBusIdentity())
         .mixedMode(MixedMode.None)
         .onLoadIntercept(event => event.data.isMainFrame() &&
           !(this.campusService === 'network' ? NETWORK_ORIGIN : CAMPUS_HTTPS).test(event.data.getRequestUrl()))

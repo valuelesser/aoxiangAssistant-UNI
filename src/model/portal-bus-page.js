@@ -1,5 +1,5 @@
 /* Polls in the authenticated bus page and only calls read-only query endpoints. */
-function readCampusBus(installation, verifiedAccount = '') {
+function readCampusBus(installation, verifiedAccount = '', unifiedToken = '') {
   if (location.origin !== 'https://hq-bus.nwpu.edu.cn' || !/^\/h5(?:\/|$)/.test(location.pathname)) return ''
   if (window.__aoxiangBusResult) return window.__aoxiangBusResult
   let websiteAccount = ''
@@ -21,9 +21,11 @@ function readCampusBus(installation, verifiedAccount = '') {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 8000)
     try {
+      const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }
+      if (unifiedToken) headers['x-cas-token'] = unifiedToken
       const response = await fetch(path, {
-        method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        method: 'POST', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers,
         body: new URLSearchParams({ ...fields, no: identity }), signal: ctrl.signal,
       })
       if (!response.ok) {
@@ -117,14 +119,12 @@ function readCampusBus(installation, verifiedAccount = '') {
 
   void (async () => {
     try {
-      if (websiteAccount && verifiedAccount && websiteAccount !== verifiedAccount) {
-        try {
-          await post('/api/GetIcon', { GH: identity })
-        } catch (error) {
-          if (error instanceof Error && error.message === 'unknown-account') {
-            identity = verifiedAccount
-            failure = ''
-          }
+      try {
+        await post('/api/GetIcon', { GH: identity })
+      } catch (error) {
+        if (error instanceof Error && error.message === 'unknown-account' && verifiedAccount && identity !== verifiedAccount) {
+          identity = verifiedAccount
+          failure = ''
         }
       }
       const query = () => Promise.all([getTrips().catch(() => null), getReservations().catch(() => null)])
@@ -138,6 +138,9 @@ function readCampusBus(installation, verifiedAccount = '') {
       }
       const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(installation + ':' + identity))
       const owner = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+      if (verifiedAccount && (trips || reservations)) {
+        try { localStorage.setItem('aoxiang.bus-confirmed:' + verifiedAccount, identity) } catch { /* Snapshot is still usable. */ }
+      }
       const result = !trips && !reservations && failure ? JSON.stringify({ ok: false, stage: failure })
         : JSON.stringify({ ok: true, owner, trips, reservations })
       window.__aoxiangBusResult = new TextEncoder().encode(result).length <= 1200000 ? result : '{"ok":false}'

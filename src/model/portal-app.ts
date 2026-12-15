@@ -156,8 +156,8 @@ export async function openHarmonyBalance(service: BalanceService): Promise<numbe
   return payload.value
 }
 
-export async function openHarmonyBus() {
-  const payload = await runHarmonyPortal(busSource, false, false, 'bus')
+export async function openHarmonyBus(accountMode = false) {
+  const payload = await runHarmonyPortal(busSource, accountMode, false, 'bus')
   if (!payload) return
   if (payload.ok !== true) {
     if (payload.stage === 'account') throw new Error('校车系统未找到当前账号，请核对翱翔门户账号及校车使用权限。')

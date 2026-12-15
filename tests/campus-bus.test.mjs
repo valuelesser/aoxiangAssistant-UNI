@@ -16,6 +16,8 @@ test('collects commuter trips and deduplicates personal reservations without exp
     async fetch(path, options) {
       assert.equal(options.method, 'POST')
       assert.equal(options.credentials, 'same-origin')
+      assert.equal(options.redirect, 'error')
+      assert.equal(options.headers['x-cas-token'], 'fixture-unified-token')
       requests.push(path)
       const data = path.endsWith('GetMyAppointment') ? { list: [appointment] }
         : path.endsWith('GetRouteByType') ? { filteredBusRoutes: [{ Objid: 'route', Name: '长安 → 友谊' }] }
@@ -23,18 +25,20 @@ test('collects commuter trips and deduplicates personal reservations without exp
       return { ok: true, json: async () => ({ isSuccess: true, data }) }
     },
   }
-  const invoke = `(${script})('${'ab'.repeat(16)}')`
+  const invoke = `(${script})('${'ab'.repeat(16)}', '', 'fixture-unified-token')`
+  assert.equal(runInNewContext(invoke, { ...context, location: { origin: 'https://example.org' } }), '')
   assert.equal(runInNewContext(invoke, context), '')
   for (let attempt = 0; attempt < 100 && !window.__aoxiangBusResult; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5))
   }
   assert.ok(!window.__aoxiangBusResult.includes('test-student-identity'))
   assert.ok(!window.__aoxiangBusResult.includes('order-private'))
+  assert.ok(!window.__aoxiangBusResult.includes('fixture-unified-token'))
   const result = parseBusSync(JSON.parse(runInNewContext(invoke, context)))
   assert.equal(result.reservations.length, 1)
   assert.equal(result.reservations[0].date, '2026-12-15')
   assert.deepEqual(result.trips.map(row => [row.time, row.remaining, row.open]), [['08:15', 5, true], ['08:15', 5, true]])
-  assert.deepEqual(requests.sort(), ['/api/GetMyAppointment', '/api/GetMyAppointment',
+  assert.deepEqual(requests.sort(), ['/api/GetIcon', '/api/GetMyAppointment', '/api/GetMyAppointment',
     '/api/GetReserveInfoList', '/api/GetReserveInfoList', '/api/GetRouteByType'])
 })
 
@@ -51,8 +55,10 @@ test('falls back only to the verified account when the bus site rejects its cach
   const script = await readFile(new URL('../src/model/portal-bus-page.js', import.meta.url), 'utf8')
   const window = {}
   const ids = []
+  const verified = new Map()
   const context = { window, location: { origin: 'https://hq-bus.nwpu.edu.cn', pathname: '/h5/' },
-    localStorage: { getItem: () => 'expired-site-id' }, URLSearchParams, AbortController, setTimeout,
+    localStorage: { getItem: () => 'expired-site-id', setItem: (key, value) => verified.set(key, value) },
+    URLSearchParams, AbortController, setTimeout,
     clearTimeout, TextEncoder, crypto: webcrypto,
     async fetch(path, options) {
       const id = options.body.get('no')
@@ -74,5 +80,6 @@ test('falls back only to the verified account when the bus site rejects its cach
   assert.deepEqual(result.trips, [])
   assert.deepEqual(result.reservations, [])
   assert.equal(ids.filter(([, id]) => id === 'verified-id').length, 3)
+  assert.equal(verified.get('aoxiang.bus-confirmed:verified-id'), 'verified-id')
   assert.ok(!window.__aoxiangBusResult.includes('verified-id'))
 })
