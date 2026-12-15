@@ -1,0 +1,98 @@
+[CmdletBinding()]
+param(
+    [string] $NativeProject = 'dist/native-harmony-preview',
+    [int] $NativeVersion = 1000001,
+    [int] $ResourceVersion = 101
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$outputRoot = Join-Path $repo 'dist'
+$bundleName = 'com.valuelesser.aoxiangassistant.uniapp'
+$runtimeVersion = '5.38.2026112501'
+
+Push-Location -LiteralPath $repo
+try {
+    $project = [System.IO.Path]::GetFullPath($NativeProject, $repo)
+    if (-not $project.StartsWith($outputRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw '生成的 DevEco 工程必须位于项目的 dist 目录内。'
+    }
+    if (Test-Path -LiteralPath $project) { throw '指定的 DevEco 工程目录已存在。请选择新的 dist 子目录以保留现有工程和签名配置。' }
+
+    & .\node_modules\.bin\uni.cmd build -p app-harmony
+    if ($LASTEXITCODE -ne 0) { throw 'uni-app 鸿蒙资源编译失败。' }
+    & devecocli create --project-path $project --app-name AoxiangAssistant --bundle-name $bundleName --api-level 24
+    if ($LASTEXITCODE -ne 0) { throw 'DevEco 工程创建失败。' }
+
+    $compiled = Join-Path $outputRoot 'build/app-harmony'
+    $webRoot = Join-Path $project 'entry/src/main/resources/resfile/apps/HBuilder/www'
+    $moduleRoot = Join-Path $project 'entry/src/main/ets/uni_modules'
+    New-Item -ItemType Directory -Path $webRoot, $moduleRoot -Force | Out-Null
+    Get-ChildItem -LiteralPath $compiled | Where-Object Name -ne 'uni_modules' |
+        Copy-Item -Destination $webRoot -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $compiled 'uni_modules/index.generated.ets') -Destination $moduleRoot
+
+    $manifestFile = Join-Path $webRoot 'manifest.json'
+    $manifest = Get-Content -LiteralPath $manifestFile -Raw | ConvertFrom-Json -AsHashtable
+    $manifest.id = 'HBuilder'
+    $manifest.version.code = [string]$ResourceVersion
+    $manifest | ConvertTo-Json -Depth 60 | Set-Content -LiteralPath $manifestFile -Encoding utf8
+
+    $packageFile = Join-Path $project 'oh-package.json5'
+    $package = Get-Content -LiteralPath $packageFile -Raw | ConvertFrom-Json -AsHashtable
+    $package.dependencies['@dcloudio/uni-app-runtime'] = $runtimeVersion
+    $package | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $packageFile -Encoding utf8
+
+    $appFile = Join-Path $project 'AppScope/app.json5'
+    $app = Get-Content -LiteralPath $appFile -Raw | ConvertFrom-Json -AsHashtable
+    $app.app.versionCode = $NativeVersion
+    $app | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $appFile -Encoding utf8
+
+    $entryFile = Join-Path $project 'entry/src/main/ets/entryability/EntryAbility.ets'
+    @'
+import { UniEntryAbility } from '@dcloudio/uni-app-runtime';
+import { initUniModules } from '../uni_modules/index.generated';
+import BuildProfile from 'BuildProfile';
+
+initUniModules();
+
+export default class EntryAbility extends UniEntryAbility {
+  constructor() {
+    super('HBuilder', { debug: BuildProfile.DEBUG });
+  }
+}
+'@ | Set-Content -LiteralPath $entryFile -Encoding utf8
+
+    $abilityFile = Join-Path $project 'entry/src/main/module.json5'
+    $moduleText = Get-Content -LiteralPath $abilityFile -Raw
+    $moduleText = $moduleText.Replace('"installationFree": false,', '"installationFree": false,' +
+        [Environment]::NewLine + '    "requestPermissions": [{"name": "ohos.permission.INTERNET"}],')
+    Set-Content -LiteralPath $abilityFile -Value $moduleText -Encoding utf8
+
+    foreach ($part in 'AppScope', 'entry/src/main') {
+        $labelFile = Join-Path $project "$part/resources/base/element/string.json"
+        $labels = Get-Content -LiteralPath $labelFile -Raw | ConvertFrom-Json
+        foreach ($label in $labels.string) {
+            if ($label.name -in 'app_name', 'EntryAbility_label') { $label.value = '翱翔助手内测' }
+        }
+        $labels | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $labelFile -Encoding utf8
+    }
+
+    Set-Location -LiteralPath $project
+    & devecocli build --product default --modules entry --build-mode debug
+    if ($LASTEXITCODE -ne 0) { throw 'DevEco HAP 打包失败。' }
+
+    $hap = Join-Path $project 'entry/build/default/outputs/default/entry-default-unsigned.hap'
+    $entries = & tar.exe -tf $hap
+    if ($LASTEXITCODE -ne 0) { throw '生成的 HAP 无法读取。' }
+    foreach ($entry in 'module.json', 'ets/modules.abc', 'resources/resfile/apps/HBuilder/www/manifest.json',
+        'resources/resfile/apps/HBuilder/www/app-service.js', 'resources/resfile/apps/HBuilder/www/__uniappview.html') {
+        if ($entry -notin $entries) { throw "HAP 缺少启动资源 $entry。" }
+    }
+    $artifact = Join-Path $outputRoot "AoxiangAssistant-harmony-$NativeVersion-debug-unsigned.hap"
+    if (Test-Path -LiteralPath $artifact) { throw "目标包已存在：$artifact。请使用新的版本号。" }
+    Copy-Item -LiteralPath $hap -Destination $artifact
+    Get-FileHash -LiteralPath $artifact -Algorithm SHA256
+} finally {
+    Pop-Location
+}
