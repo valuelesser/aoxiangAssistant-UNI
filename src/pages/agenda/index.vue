@@ -1,6 +1,7 @@
 <template>
-  <view class="screen" :class="{ dark: schedule?.settings.darkMode }">
+  <view class="screen app-shell" :class="{ dark: schedule?.settings.darkMode }">
     <view class="content">
+      <text class="page-title page-heading">事项</text>
       <text v-if="status" class="status" role="status">{{ status }}</text>
 
       <template v-if="!eventDraft && !checklistDraft">
@@ -101,12 +102,14 @@
           <button size="mini" class="primary" @click="saveChecklist">保存清单</button></view>
       </view>
     </view>
+    <DockBar v-if="!eventDraft && !checklistDraft" current="agenda" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
+import DockBar from '../../components/DockBar.vue'
 import { checklistComplete, clockMinutes, countdown, firstConflict, localDateText, nextOccurrence, normalizeEvent } from '../../model/agenda'
 import type { Agenda, Checklist, ManualEvent } from '../../model/agenda'
 import { loadAgenda, persistAgenda } from '../../model/agenda-storage'
@@ -262,20 +265,17 @@ function apply(change: (current: Agenda) => void, message: string) {
 </script>
 
 <style scoped>
-.screen { min-height: 100vh; padding: 12px 10px 32px; color: #18263b; background: #f5f7fb; }
-.screen.dark { color: #ecf2ff; background: #111827; }
-.content { max-width: 760px; margin: 0 auto; }
-.panel { padding: 14px; margin-bottom: 12px; border-radius: 10px; background: #fff; }
-.dark .panel { background: #1a2435; }
+.screen { min-height: 100vh; color: var(--shell-text); background: var(--shell-bg); }
+.content { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
+.panel { padding: 14px; margin-bottom: 12px; border-radius: var(--shell-radius); background: var(--shell-panel); }
 .row, .actions, .form-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row { justify-content: space-between; }
 .row button, .actions button, .form-actions button { margin: 0; }
 .title { display: block; font-size: 19px; font-weight: 700; }
 .name { display: block; flex: 1; min-width: 90px; font-weight: 600; border-left: 3px solid #2f80ed; padding-left: 6px; }
-.detail, .status { display: block; margin-top: 7px; font-size: 13px; color: #52627c; }
-.dark .detail, .dark .status { color: #aabbd5; }
+.detail, .status { display: block; margin-top: 7px; font-size: 13px; color: var(--shell-muted); }
 .status { margin: 0 0 9px; }
-.entry { border-top: 1px solid #b9c8dc; padding-top: 10px; margin-top: 10px; }
+.entry { border-top: 1px solid var(--shell-line); padding-top: 10px; margin-top: 10px; }
 .exam-entry { display: block; margin-top: 8px; padding: 8px 6px; color: inherit; background: transparent;
   text-align: left; line-height: 1.4; }
 .exam-entry::after { border: 0; }
@@ -283,10 +283,10 @@ function apply(change: (current: Agenda) => void, message: string) {
 .item button { display: block; margin: 6px 0 0; text-align: left; }
 .item button.done { text-decoration: line-through; }
 .danger { color: #a01f33; }
-.primary { background: #2563ad; color: #fff; }
+.primary { background: #0066d8; color: #fff; }
 .field { display: block; min-width: 0; margin-top: 12px; font-size: 13px; }
 .field input, .field textarea, .picker-value { display: block; box-sizing: border-box; width: 100%;
-  margin-top: 4px; padding: 7px 9px; border: 1px solid #bdc9dc; border-radius: 5px; color: inherit; }
+  margin-top: 4px; padding: 7px 9px; border: 1px solid var(--shell-line); border-radius: 9px; color: inherit; }
 .field input { height: 36px; }
 .field textarea { height: 65px; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 9px; }

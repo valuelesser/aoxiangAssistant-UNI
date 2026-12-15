@@ -28,6 +28,7 @@
 		// #endif
 	],
 	"globalStyle": {
+		"navigationStyle": "custom",
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "翱翔助手",
 		"navigationBarBackgroundColor": "#F8F8F8",

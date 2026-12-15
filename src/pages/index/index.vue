@@ -1,18 +1,16 @@
 <template>
-  <view class="screen" :class="{ dark: backup?.settings.darkMode }"
+  <view class="screen app-shell" :class="{ dark: backup?.settings.darkMode }"
     :style="{ '--accent': backup?.settings.themeColor ?? '#2F80ED' }">
     <view class="schedule">
       <view class="heading">
         <view>
-          <text class="title">课表</text>
+          <text class="page-title">课表</text>
           <picker v-if="semesters.length" :range="semesters" range-key="name"
             :value="semesterIndex" @change="selectSemester(Number($event.detail.value))">
             <text class="semester">{{ semester?.name }} ▾</text>
           </picker>
         </view>
         <view class="actions">
-          <button size="mini" @click="openAgenda">事项</button>
-          <button size="mini" @click="openManagement">管理</button>
           <!-- #ifdef APP-PLUS || APP-HARMONY -->
           <button size="mini" :disabled="syncing" @click="syncPortal()">同步</button>
           <!-- #endif -->
@@ -46,7 +44,7 @@
           </view>
         </view>
         <!-- #ifdef H5 -->
-        <text v-if="overviewDemo" class="overview-label">示例数据</text>
+        <text v-if="dockDemo" class="overview-label">示例数据</text>
         <!-- #endif -->
         <!-- #ifdef APP-HARMONY -->
         <text v-if="overviewDate" class="overview-label">最近同步 {{ overviewDate }}</text>
@@ -125,6 +123,7 @@
       <text v-if="!semester" class="empty">新建学期或导入课表后可查看课程和周次。</text>
       <text v-if="status" class="status" role="status">{{ status }}</text>
     </view>
+    <DockBar current="index" :demo="dockDemo" />
     <view v-if="overlap.length" class="scrim" @click="overlap = []">
       <view class="overlap-panel" @click.stop>
         <view class="heading">
@@ -144,6 +143,8 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
+import DockBar from '../../components/DockBar.vue'
+import { openDockPage } from '../../model/dock'
 import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, meetingsOn, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
 import type { ScheduleBackup, ScheduleMeeting, Semester } from '../../model/schedule'
@@ -186,15 +187,15 @@ const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
+const dockDemo = ref(false)
 // #ifdef H5 || APP-HARMONY
 const overview = ref<Gradebook>()
 const overviewAverage = computed(() => weightedScore(bestGrades(overview.value?.grades ?? [])))
 // #endif
 // #ifdef H5
-const overviewDemo = ref(false)
 onLoad(options => {
-  overviewDemo.value = options?.demo === '1' || new URLSearchParams(window.location.search).get('demo') === '1'
-  if (overviewDemo.value) overview.value = exampleGradebook
+  dockDemo.value = options?.demo === '1' || new URLSearchParams(window.location.search).get('demo') === '1'
+  if (dockDemo.value) overview.value = exampleGradebook
 })
 // #endif
 // #ifdef APP-HARMONY
@@ -286,21 +287,9 @@ onShow(() => {
   }
 })
 
-function openManagement() {
-  uni.navigateTo({ url: '/pages/manage/index' })
-}
-
-function openAgenda() {
-  uni.navigateTo({ url: '/pages/agenda/index' })
-}
-
 // #ifdef H5 || APP-HARMONY
 function openGrades() {
-  let url = '/pages/grades/index'
-  // #ifdef H5
-  if (overviewDemo.value) url += '?demo=1'
-  // #endif
-  uni.navigateTo({ url })
+  openDockPage('grades', dockDemo.value)
 }
 // #endif
 
@@ -547,19 +536,18 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 </script>
 
 <style scoped>
-.screen { --schedule-panel: #fff; --schedule-line: #dce5f0; --schedule-muted: #52627c;
-  --schedule-course: #eaf2fb; --schedule-highlight: #dfeeff;
-  min-height: 100vh; background: #f5f7fb; color: #18263b; }
-.screen.dark { --schedule-panel: #1a2435; --schedule-line: #35445a; --schedule-muted: #aabbd5;
-  --schedule-course: #28374c; --schedule-highlight: #34445e; background: #111827; color: #ecf2ff; }
-.schedule { max-width: 980px; padding: 18px 10px 36px; margin: 0 auto; }
+.screen { --schedule-panel: var(--shell-panel); --schedule-line: var(--shell-line); --schedule-muted: var(--shell-muted);
+  --schedule-course: var(--shell-bg); --schedule-highlight: var(--shell-selection);
+  min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
+.schedule { max-width: 980px; padding: 12px 14px 0; margin: 0 auto; }
 .heading, .week-control, .actions { display: flex; align-items: center; }
 .heading, .week-control { justify-content: space-between; }
 .actions { gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
-.actions button { margin: 0; padding: 0 7px; }
-.title { display: block; font-size: 27px; font-weight: 700; }
+.actions button, .week-control button { border-radius: 12px; color: var(--shell-accent); background: var(--shell-panel); }
+.actions button { margin: 0; padding: 0 9px; }
+.actions button::after, .week-control button::after { border: 0; }
 .semester { display: block; margin-top: 4px; font-size: 13px; color: var(--schedule-muted); }
-.modes { display: flex; gap: 4px; padding: 4px; margin: 14px 0 8px; border-radius: 7px;
+.modes { display: flex; gap: 4px; padding: 4px; margin: 14px 0 8px; border-radius: 12px;
   background: var(--schedule-panel); }
 .modes button { flex: 1; margin: 0; color: inherit; background: transparent; padding: 0 4px; }
 .modes button::after, .month-day::after, .agenda-course::after { border: 0; }
@@ -567,7 +555,7 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .week-control { margin: 8px 0; font-size: 14px; font-weight: 600; }
 .swipe-area { touch-action: pan-y; }
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-  background: var(--schedule-panel); border-radius: 8px; overflow: hidden; }
+  background: var(--schedule-panel); border-radius: var(--shell-radius); overflow: hidden; }
 .month-heading { padding: 9px 0; text-align: center; font-size: 12px; font-weight: 600; }
 .month-cell { min-width: 0; height: 52px; border-top: 1px solid var(--schedule-line); }
 .month-day { display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -576,7 +564,7 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .month-count, .exam-tag { margin-top: 2px; color: var(--schedule-muted); font-size: 9px; }
 .exam-tag { color: #ad2737; }
 .dark .exam-tag { color: #ffacb7; }
-.day-agenda { margin-top: 12px; border-radius: 8px; padding: 12px; background: var(--schedule-panel); }
+.day-agenda { margin-top: 12px; border-radius: var(--shell-radius); padding: 14px; background: var(--schedule-panel); }
 .agenda-heading { display: block; font-size: 14px; font-weight: 600; }
 .agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;
   text-align: left; line-height: 1.35; font-size: 13px; }

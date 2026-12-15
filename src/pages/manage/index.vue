@@ -1,6 +1,7 @@
 <template>
-  <view class="screen" :class="{ dark: backup.settings.darkMode }">
+  <view class="screen app-shell" :class="{ dark: backup.settings.darkMode }">
     <view class="manage">
+      <text class="page-title page-heading">管理</text>
       <text v-if="status" class="feedback" role="status">{{ status }}</text>
 
       <view v-if="!semesterDraft && !courseDraft" class="panel">
@@ -104,11 +105,13 @@
         </view>
       </view>
     </view>
+    <DockBar v-if="!semesterDraft && !courseDraft" current="manage" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import DockBar from '../../components/DockBar.vue'
 import { deleteSemester, emptySchedule, saveSemester, validateSlot } from '../../model/schedule'
 import type { Course, ScheduleBackup, Semester, TimeSlot } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
@@ -290,29 +293,26 @@ function applyChange(next: ScheduleBackup, message: string) {
 </script>
 
 <style scoped>
-.screen { min-height: 100vh; padding: 16px 12px 32px; background: #f5f7fb; color: #18263b; }
-.dark { background: #111827; color: #ecf2ff; }
-.manage { max-width: 760px; margin: 0 auto; }
-.panel { background: #fff; padding: 16px; border-radius: 10px; }
-.dark .panel { background: #1a2435; }
+.screen { min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
+.manage { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
+.panel { background: var(--shell-panel); padding: 16px; border-radius: var(--shell-radius); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .title { display: block; font-size: 20px; font-weight: 700; }
 .subtitle, .item-name { display: block; font-weight: 600; }
-.item, .slot { padding: 12px 0; margin-top: 12px; border-top: 1px solid #c4d0df; }
+.item, .slot { padding: 12px 0; margin-top: 12px; border-top: 1px solid var(--shell-line); }
 .item-main { flex: 1 1 140px; }
 .meta, .empty, .feedback { font-size: 13px; }
-.meta, .empty { display: block; margin-top: 5px; color: #52627c; }
-.dark .meta, .dark .empty { color: #aabbd5; }
+.meta, .empty { display: block; margin-top: 5px; color: var(--shell-muted); }
 .course-heading, .course-row { padding: 9px 0 0 8px; }
 .actions, .form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions button, .form-actions button, .row button { margin: 0; }
 .feedback { display: block; margin-bottom: 10px; color: #235482; }
 .dark .feedback { color: #a3d0ff; }
 .danger { color: #a01f33; }
-.primary { background: #2563ad; color: #fff; }
+.primary { background: #0066d8; color: #fff; }
 .field { display: block; min-width: 0; margin-top: 12px; font-size: 13px; }
 .field input, .field textarea, .picker-value { display: block; box-sizing: border-box; width: 100%;
-  margin-top: 5px; padding: 7px 9px; border: 1px solid #bdc9dc; border-radius: 5px; color: inherit; }
+  margin-top: 5px; padding: 7px 9px; border: 1px solid var(--shell-line); border-radius: 9px; color: inherit; }
 .field input { height: 37px; }
 .field textarea { height: 70px; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }

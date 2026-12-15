@@ -1,9 +1,9 @@
 <template>
-  <view class="screen" :class="{ dark: theme.darkMode }" :style="{ '--accent': theme.themeColor }">
+  <view class="screen app-shell" :class="{ dark: theme.darkMode }" :style="{ '--accent': theme.themeColor }">
     <view class="grades">
       <view class="header">
         <view>
-          <text class="title">成绩</text>
+          <text class="page-title">成绩</text>
           <!-- #ifdef H5 -->
           <text v-if="book" class="subtitle">示例数据</text>
           <!-- #endif -->
@@ -68,12 +68,14 @@
         </button>
       </view>
     </view>
+    <DockBar v-if="!syncing" current="grades" :demo="previewDemo" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import DockBar from '../../components/DockBar.vue'
 import { bestGrades, formatGradeMetric as formatNumber, weightedScore } from '../../model/grades'
 import type { Grade, Gradebook } from '../../model/grades'
 // #ifdef H5
@@ -89,9 +91,10 @@ import { localDateText } from '../../model/agenda'
 import { loadSchedule } from '../../model/schedule-storage'
 
 const book = ref<Gradebook>()
+const previewDemo = ref(false)
+const syncing = ref(false)
 // #ifdef APP-HARMONY
 const cached = ref<SavedGradebook>()
-const syncing = ref(false)
 const status = ref('')
 // #endif
 const filterIndex = ref(0)
@@ -110,7 +113,8 @@ onLoad(options => {
     if (settings) theme.value = settings
   } catch { /* The grades preview can open with the default theme. */ }
   // #ifdef H5
-  if (options?.demo === '1') book.value = exampleGradebook
+  previewDemo.value = options?.demo === '1'
+  if (previewDemo.value) book.value = exampleGradebook
   // #endif
   // #ifdef APP-HARMONY
   try {
@@ -181,20 +185,17 @@ function openGrade(grade: Grade) {
 </script>
 
 <style scoped>
-.screen { --surface: #fff; --muted: #52627c; --line: #dce5f0; --action: #eaf2fb;
-  min-height: 100vh; background: #f5f7fb; color: #18263b; }
-.screen.dark { --surface: #1a2435; --muted: #aabbd5; --line: #35445a; --action: #28374c;
-  background: #111827; color: #ecf2ff; }
-.grades { max-width: 760px; margin: 0 auto; padding: 18px 12px 32px; }
+.screen { --surface: var(--shell-panel); --muted: var(--shell-muted); --line: var(--shell-line); --action: var(--shell-selection);
+  min-height: 100vh; background: var(--shell-bg); color: var(--shell-text); }
+.grades { max-width: 760px; margin: 0 auto; padding: 12px 14px 0; }
 .header, .section-heading, .metric, .grade-row { display: flex; align-items: center; justify-content: space-between; }
 .header { gap: 12px; margin-bottom: 14px; }
-.title { display: block; font-size: 27px; font-weight: 700; }
 .subtitle, .metric-label, .course-meta { color: var(--muted); font-size: 12px; }
 .subtitle { display: block; margin-top: 3px; }
 .notice { display: block; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
 .plain-button { margin: 0; background: var(--action); color: inherit; }
 .plain-button::after, .grade-row::after { border: 0; }
-.summary { display: flex; align-items: stretch; padding: 14px 16px; border-radius: 8px; background: var(--surface); }
+.summary { display: flex; align-items: stretch; padding: 14px 16px; border-radius: var(--shell-radius); background: var(--surface); }
 .gpa { flex: 6; display: flex; flex-direction: column; justify-content: center; }
 .gpa-value { color: var(--accent); font-size: 32px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
 .metrics { flex: 5; min-width: 0; display: flex; flex-direction: column; justify-content: center;
@@ -203,7 +204,7 @@ function openGrade(grade: Grade) {
 .metric-value { white-space: nowrap; font-size: 15px; font-weight: 650; }
 .section-heading { gap: 10px; margin: 18px 0 8px; font-size: 14px; font-weight: 650; }
 .filter { padding: 6px 9px; border-radius: 6px; color: inherit; background: var(--action); font-size: 12px; }
-.list, .empty { background: var(--surface); border-radius: 8px; }
+.list, .empty { background: var(--surface); border-radius: var(--shell-radius); }
 .empty { padding: 20px 12px; text-align: center; color: var(--muted); }
 .grade-row { width: 100%; margin: 0; padding: 10px 12px; border-radius: 0; gap: 10px;
   text-align: left; background: transparent; color: inherit; line-height: 1.4; }
