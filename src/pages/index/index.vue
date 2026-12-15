@@ -29,6 +29,22 @@
         </view>
       </view>
 
+      <view class="day-agenda today-agenda">
+        <view class="heading">
+          <text class="agenda-heading">今日安排</text>
+          <text class="today-date">{{ todayLabel }}</text>
+        </view>
+        <text v-if="!todayEntries.length" class="empty">今天没有安排</text>
+        <button v-for="entry in todayEntries" :key="entry.key" class="agenda-course today-entry" @click="entry.open">
+          <text class="today-time">{{ entry.time }}</text>
+          <view class="today-entry-content">
+            <text class="today-kind" :class="{ 'exam-tag': entry.kind === '考试' }">{{ entry.kind }}</text>
+            <text>{{ entry.title }}</text>
+            <text v-if="entry.location" class="agenda-note">{{ entry.location }}</text>
+          </view>
+        </button>
+      </view>
+
       <template v-if="semester">
         <view class="modes">
           <button v-for="item in modes" :key="item.value" size="mini" :class="{ active: mode === item.value }"
@@ -103,11 +119,11 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
-import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
+import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, meetingsOn, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
-import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
+import type { ScheduleBackup, ScheduleMeeting, Semester } from '../../model/schedule'
 import { loadExams, loadSchedule, persistSchedule } from '../../model/schedule-storage'
-import { eventsOn } from '../../model/agenda'
+import { eventsOn, localDateText } from '../../model/agenda'
 import type { ManualEvent } from '../../model/agenda'
 import { loadAgenda } from '../../model/agenda-storage'
 import { examsOn, includeExamWeeks, mergeExamRows } from '../../model/exams'
@@ -140,7 +156,7 @@ const status = ref('')
 // #ifdef APP-PLUS || APP-HARMONY
 const syncing = ref(false)
 // #endif
-const today = ref(0)
+const today = ref(Date.parse(localDateText()))
 let swipeStart: { x: number; y: number } | undefined
 let swallowTap = false
 const semesters = computed(() => backup.value?.settings.semesters ?? [])
@@ -151,6 +167,31 @@ const semester = computed(() => {
 const meetings = computed(() => backup.value && semester.value
   ? weekMeetings(backup.value, semester.value.id, mode.value === 'all' ? undefined : week.value)
   : [])
+const todayLabel = computed(() => {
+  const date = new Date(today.value)
+  return `${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日 ${weekdayLabels[(date.getUTCDay() + 6) % 7]}`
+})
+const todayEntries = computed(() => {
+  const date = new Date(today.value)
+  const dateText = date.toISOString().slice(0, 10)
+  const data = backup.value
+  const classes = data ? data.settings.semesters.flatMap(term => meetingsOn(data, term, date).map(meeting => {
+    const { course, slot } = meeting
+    const location = slot.location || course.location
+    return { key: `course:${term.id}:${meeting.key}`, kind: '课程', title: course.name, location,
+      time: sectionTime(term, location, date, slot.classSections[0]).start,
+      open: () => openMeeting(meeting, date, term) }
+  })) : []
+  const todayExams = exams.value.filter(exam => exam.date === dateText).map(exam => ({
+    key: `exam:${exam.id}`, kind: '考试', title: exam.name, location: exam.location,
+    time: exam.startTime, open: () => openExam(exam),
+  }))
+  const todayEvents = eventsOn(events.value, date).map(event => ({
+    key: `event:${event.id}`, kind: '日程', title: event.title, location: '',
+    time: event.startTime, open: () => openEvent(event),
+  }))
+  return [...classes, ...todayExams, ...todayEvents].sort((left, right) => left.time.localeCompare(right.time))
+})
 const monthBounds = computed(() => semester.value ? semesterMonthBounds(semester.value) : undefined)
 const monthCells = computed(() => {
   const selected = semester.value
@@ -165,8 +206,7 @@ const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth &&
   ?? monthCells.value.find(cell => cell.inMonth))
 
 onShow(() => {
-  const now = new Date()
-  today.value = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  today.value = Date.parse(localDateText())
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
@@ -419,8 +459,7 @@ function scanBackup() {
 }
 // #endif
 
-function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
-  const selected = semester.value
+function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Semester | undefined = semester.value) {
   if (!selected) return
   const { course, slot } = meeting
   overlap.value = []
@@ -473,6 +512,13 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
 .agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;
   text-align: left; line-height: 1.35; font-size: 13px; }
 .agenda-note { display: block; margin-top: 3px; color: var(--schedule-muted); font-size: 11px; }
+.today-date { font-size: 12px; color: var(--schedule-muted); }
+.today-entry { display: flex; align-items: baseline; gap: 10px; }
+.today-time { flex: 0 0 42px; font-variant-numeric: tabular-nums; }
+.today-entry-content { min-width: 0; overflow-wrap: anywhere; }
+.today-kind { margin-right: 8px; color: var(--schedule-muted); font-size: 11px; }
+.today-kind.exam-tag { color: #ad2737; }
+.dark .today-kind.exam-tag { color: #ffacb7; }
 .scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
   padding: 14px; background: #0f172a80; }
 .overlap-panel { width: 100%; max-width: 420px; max-height: 70vh; overflow-y: auto;
