@@ -29,6 +29,7 @@ struct EducationPortal {
   private gradeMode: boolean = getPortalGradeMode();
   private campusService: string = getPortalCampusService();
   private installation: string = '';
+  private verifiedBusAccount: string = '';
   private challenge: SmsChallenge | undefined;
   private authenticationAttempt: number = 0;
   private failures: number = 0;
@@ -61,9 +62,13 @@ struct EducationPortal {
         this.username = account.username;
       }
       if (!this.accountMode && account && usableToken(account.token)) {
+        if (this.campusService === 'bus') this.verifiedBusAccount = account.username;
         this.entry = this.campusService === 'electricity'
           ? this.credentialEntry + '&idToken=' + encodeURIComponent(account.token)
           : educationSessionUrl(this.credentialEntry, account.token);
+      } else if (this.campusService === 'bus') {
+        this.accountMode = true;
+        this.authMessage = '请验证翱翔门户账号，或通过校方网页登录校车系统。';
       } else if (!this.accountMode && account && !this.campusService) {
         this.accountMode = true;
         this.authMessage = '统一会话已过期，请重新验证账号，或使用校方网页登录。';
@@ -85,9 +90,9 @@ struct EducationPortal {
     this.verifying = false;
   }
 
-  private showWebLogin(url: string = this.credentialEntry): void {
+  private showWebLogin(url: string = ''): void {
     this.clearLoginFields();
-    this.entry = url;
+    this.entry = url || (this.campusService === 'bus' ? educationSessionUrl(this.credentialEntry, '') : this.credentialEntry);
     this.accountMode = false;
   }
 
@@ -177,6 +182,7 @@ struct EducationPortal {
       clearBrowserSession();
       const saved = await saveAccount(context, { username, password, token });
       if (attempt !== this.authenticationAttempt) return;
+      if (this.campusService === 'bus') this.verifiedBusAccount = username;
       this.notice = saved ? '账号已加密保存。' : '本次会话可用，账号未能加密保存。';
       hilog.info(0x0001, 'AoxiangPortal', 'Unified account verified, stored=%{public}s', saved ? 'yes' : 'no');
       this.showWebLogin(educationSessionUrl(this.credentialEntry, token));
@@ -257,11 +263,16 @@ struct EducationPortal {
         this.stopCollecting();
         return;
       }
-      const argument = this.campusService === 'bus' ? this.installation : this.campusService;
-      const raw = await this.controller.runJavaScript(`(${getPortalScript()})(${JSON.stringify(argument)})`);
+      const argument = this.campusService === 'bus'
+        ? JSON.stringify(this.installation) + ',' + JSON.stringify(this.verifiedBusAccount) : JSON.stringify(this.campusService);
+      const raw = await this.controller.runJavaScript(`(${getPortalScript()})(${argument})`);
       if (generation !== this.generation) return;
       const result = raw && raw !== 'null' ? JSON.parse(raw) as string : '';
       if (typeof result === 'string' && result.startsWith('{"ok":false')) {
+        if (this.campusService === 'bus') {
+          const reason = result.includes('"stage":"account"') ? 'account' : result.includes('"stage":"session"') ? 'session' : 'query';
+          hilog.warn(0x0001, 'AoxiangPortal', 'Bus query failed at %{public}s', reason);
+        }
         this.close(result);
         return;
       }
@@ -277,6 +288,7 @@ struct EducationPortal {
       if (generation !== this.generation) return;
     }
     if (Date.now() > deadline) {
+      if (this.campusService === 'bus') hilog.warn(0x0001, 'AoxiangPortal', 'Bus query timed out');
       this.close(this.campusService === 'bus' ? 'error:未读取到校车数据，请确认已登录校车页面。'
         : 'error:未读取到余额，请确认校方页面已登录并显示账户余额。');
       return;

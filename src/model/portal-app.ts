@@ -159,7 +159,11 @@ export async function openHarmonyBalance(service: BalanceService): Promise<numbe
 export async function openHarmonyBus() {
   const payload = await runHarmonyPortal(busSource, false, false, 'bus')
   if (!payload) return
-  if (payload.ok !== true) throw new Error('校车查询失败，已保留本地数据。')
+  if (payload.ok !== true) {
+    if (payload.stage === 'account') throw new Error('校车系统未找到当前账号，请核对翱翔门户账号及校车使用权限。')
+    if (payload.stage === 'session') throw new Error('校车系统未接受当前登录，请重新验证后查询。')
+    throw new Error('校车查询失败，已保留本地数据。')
+  }
   return parseBusSync(payload)
 }
 

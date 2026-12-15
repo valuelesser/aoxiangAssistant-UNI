@@ -1,10 +1,21 @@
 /* Polls in the authenticated bus page and only calls read-only query endpoints. */
-function readCampusBus(installation) {
+function readCampusBus(installation, verifiedAccount = '') {
   if (location.origin !== 'https://hq-bus.nwpu.edu.cn' || !/^\/h5(?:\/|$)/.test(location.pathname)) return ''
   if (window.__aoxiangBusResult) return window.__aoxiangBusResult
-  const identity = localStorage.getItem('NO')?.trim()
-  if (!identity || !/^[a-f0-9]{32}$/.test(installation) || window.__aoxiangBusReading) return ''
+  let websiteAccount = ''
+  try { websiteAccount = localStorage.getItem('NO')?.trim() || '' } catch { /* Use the verified account if available. */ }
+  let identity = websiteAccount || verifiedAccount
+  if (!identity) {
+    window.__aoxiangBusStage = 'waiting-identity'
+    if (/未找到(?:该)?用户|用户不存在|工号不存在|账号不存在/.test(document.body?.innerText ?? '')) {
+      return '{"ok":false,"stage":"account"}'
+    }
+    return ''
+  }
+  if (!/^[a-f0-9]{32}$/.test(installation) || window.__aoxiangBusReading) return ''
   window.__aoxiangBusReading = true
+  window.__aoxiangBusStage = 'querying'
+  let failure = ''
 
   async function post(path, fields) {
     const ctrl = new AbortController()
@@ -15,9 +26,20 @@ function readCampusBus(installation) {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
         body: new URLSearchParams({ ...fields, no: identity }), signal: ctrl.signal,
       })
-      if (!response.ok) throw new Error('Bus query failed')
+      if (!response.ok) {
+        if ([401, 403, 412].includes(response.status)) failure = 'session'
+        throw new Error('Bus query failed')
+      }
       const body = await response.json()
-      if (body?.isSuccess !== true && body?.isSuccess !== 'true') throw new Error('Bus data unavailable')
+      if (String(body?.isSuccess).toLowerCase() !== 'true') {
+        const message = [body?.message, body?.msg, body?.Message, body?.Msg, body?.error, body?.data?.message,
+          body?.data?.msg, typeof body?.data === 'string' ? body.data : ''].filter(Boolean).join(' ')
+        if (/用户不存在|工号不存在|未找到(?:该)?用户|账号不存在/.test(message)) {
+          failure = 'account'
+          throw new Error('unknown-account')
+        }
+        throw new Error('Bus data unavailable')
+      }
       return body.data
     } finally {
       clearTimeout(timer)
@@ -36,8 +58,8 @@ function readCampusBus(installation) {
     return match ? `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}` : ''
   }
   function timeText(value) {
-    const match = value.match(/(^|\s)(\d{1,2}):([0-5]\d)/)
-    return match && Number(match[2]) <= 23 ? `${match[2].padStart(2, '0')}:${match[3]}` : ''
+    const match = value.match(/(?:^|[^\d])(\d{1,2})[:：]([0-5]\d)/)
+    return match && Number(match[1]) <= 23 ? `${match[1].padStart(2, '0')}:${match[2]}` : ''
   }
   function count(value) {
     return /^\d+$/.test(String(value ?? '')) ? Number(value) : null
@@ -95,10 +117,29 @@ function readCampusBus(installation) {
 
   void (async () => {
     try {
+      if (websiteAccount && verifiedAccount && websiteAccount !== verifiedAccount) {
+        try {
+          await post('/api/GetIcon', { GH: identity })
+        } catch (error) {
+          if (error instanceof Error && error.message === 'unknown-account') {
+            identity = verifiedAccount
+            failure = ''
+          }
+        }
+      }
+      const query = () => Promise.all([getTrips().catch(() => null), getReservations().catch(() => null)])
+      let [trips, reservations] = await query()
+      if (!trips && !reservations && failure === 'account' && verifiedAccount && identity !== verifiedAccount) {
+        identity = verifiedAccount
+        failure = ''
+        const retried = await query()
+        trips = retried[0]
+        reservations = retried[1]
+      }
       const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(installation + ':' + identity))
       const owner = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
-      const [trips, reservations] = await Promise.all([getTrips().catch(() => null), getReservations().catch(() => null)])
-      const result = JSON.stringify({ ok: true, owner, trips, reservations })
+      const result = !trips && !reservations && failure ? JSON.stringify({ ok: false, stage: failure })
+        : JSON.stringify({ ok: true, owner, trips, reservations })
       window.__aoxiangBusResult = new TextEncoder().encode(result).length <= 1200000 ? result : '{"ok":false}'
     } catch {
       window.__aoxiangBusResult = '{"ok":false}'

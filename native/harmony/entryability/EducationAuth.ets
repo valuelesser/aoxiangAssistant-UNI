@@ -152,5 +152,6 @@ export function usableToken(token: string): boolean {
 }
 
 export function educationSessionUrl(entry: string, token: string): string {
-  return `https://uis.nwpu.edu.cn/cas/login?service=${encodeURIComponent(entry)}&idToken=${encodeURIComponent(token)}`;
+  const url = `https://uis.nwpu.edu.cn/cas/login?service=${encodeURIComponent(entry)}`;
+  return token ? url + '&idToken=' + encodeURIComponent(token) : url;
 }
