@@ -5,6 +5,18 @@ import { localDateText } from './agenda'
 import { parsePortalSchedule } from './portal-schedule'
 import type { PortalScheduleResult } from './portal-schedule'
 
+function portalFailure(stage: unknown): string {
+  switch (stage) {
+    case 'course-page': return '已打开教务系统，但课表页面加载失败。'
+    case 'semester': return '已打开教务系统，但未读取到有效的教务学期。'
+    case 'student': return '已打开教务系统，但未读取到当前学生信息。'
+    case 'timetable': return '已读取教务学期，但教务排课接口未返回有效课表。'
+    case 'size': return '教务课表数据超出应用的同步容量。'
+    case 'session': return '教务登录状态已失效，请重新登录后重试。'
+    default: return '教务课表读取失败，请确认已登录后重试。'
+  }
+}
+
 // #ifdef APP-PLUS
 export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> {
   return new Promise((resolve, reject) => {
@@ -47,7 +59,7 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
           if (message.payload === undefined) return
           const json = strFromU8(new Uint8Array(uni.base64ToArrayBuffer(message.payload)))
           const payload = JSON.parse(json)
-          if (payload.ok !== true) throw new Error('教务课表读取失败，请确认已登录后重试。')
+          if (payload.ok !== true) throw new Error(portalFailure(payload.stage))
           finish(undefined, parsePortalSchedule(payload))
         } catch (error) {
           finish(error instanceof Error ? error : new Error('教务数据读取失败。'))
@@ -100,7 +112,7 @@ export async function openHarmonyPortalSchedule(): Promise<PortalScheduleResult 
     }
     if (message.startsWith('done:')) {
       const payload = JSON.parse(json + message.slice(5))
-      if (payload.ok !== true) throw new Error('教务课表读取失败，请确认已登录后重试。')
+      if (payload.ok !== true) throw new Error(portalFailure(payload.stage))
       return parsePortalSchedule(payload)
     }
     await new Promise(resolve => setTimeout(resolve, 350))

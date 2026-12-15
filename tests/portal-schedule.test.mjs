@@ -112,3 +112,39 @@ test('reads the authenticated course-table and print-data pages in the WebView f
   assert.equal(calls.length, 0)
   assert.equal(untrusted.window.__aoxiangPortalResult, undefined)
 })
+
+test('uses the live selected timetable after print-data returns 500 and rejects a different term', async () => {
+  const source = await readFile(new URL('../src/model/portal-schedule-page.js', import.meta.url), 'utf8')
+  const control = { selectize: { items: ['40'] } }
+  const header = { textContent: '高等数学', querySelectorAll: () => [] }
+  const cell = { classList: ['td-content', '1'], querySelectorAll: () => [], childNodes: [
+    { classList: { contains: name => name === 'course-name' }, cloneNode: () => header },
+    { textContent: 'M123.01 （1-5周 单）(2-3节) 长安校区 教西206 教师：教师甲' },
+  ] }
+  const window = { semesters: [semester] }
+  const paths = []
+  const context = {
+    window, location: { origin: 'https://jwxt.nwpu.edu.cn', pathname: '/student/for-std/course-table' },
+    document: { documentElement: { outerHTML: '<html></html>' },
+      querySelector: selector => selector === '#allSemesters' ? control : null, querySelectorAll: () => [cell] },
+    performance: { getEntriesByType: () => [{ name:
+      'https://jwxt.nwpu.edu.cn/student/for-std/course-table/semester/40/print-data/fixture-id' }] },
+    AbortController, TextEncoder, setTimeout, clearTimeout,
+    fetch: async path => {
+      paths.push(path)
+      return { ok: false, status: 500 }
+    },
+  }
+  await runInNewContext(`(${source})(null, '2026-12-15')`, context)
+  const payload = JSON.parse(window.__aoxiangPortalResult)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.examRows, null)
+  assert.deepEqual(parsePortalSchedule(payload).courses.map(course => [course.name, course.timeSlots[0].weekRange]),
+    [['高等数学', '1,3,5']])
+  assert.equal(paths[1], '/student/for-std/course-table/semester/40/print-data/fixture-id')
+  assert.ok(!window.__aoxiangPortalResult.includes('fixture-id'))
+
+  control.selectize.items[0] = '41'
+  await runInNewContext(`(${source})(null, '2026-12-15')`, context)
+  assert.deepEqual(JSON.parse(window.__aoxiangPortalResult), { ok: false, stage: 'timetable' })
+})

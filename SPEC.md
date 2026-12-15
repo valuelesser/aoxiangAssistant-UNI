@@ -39,6 +39,7 @@
 - 首个在线通路沿用安卓的 `course-table`、学期详情和 `print-data`，接受 `studentTableVm.activities` 与顶层 `activities`。校方学期结束日期优先，缺失时按最后一次排课推算。学号只在教务 WebView 内定位当前学生，回传白名单仅包含学期和课表字段。分片必须匹配该次窗口、顺序和完整性检查。
 - 解析失败、URL 校验失败、关闭或超时均保留本地课表。有效结果先展示学期与数量，由用户确认后更新该学期的同步课程；手动课程、其他学期、主题和本地事项保持原样。已验证的空课表也需要确认。H5 交付离线课表功能。
 - 考试与课表共用认证窗口，从学生考试安排页面的 `#exams` 解析考试名称、时间、地点和类型。页面请求失败或记录无法完整识别会保留考试缓存；可识别的空考试表只清空本次学期。用户确认后课程与考试缓存一次写入，课表导出只包含课表及主题字段。
+- 鸿蒙登录后直接打开校方课表页，优先使用页面学期、学生编号或同源排课请求中的内部编号。结构化接口失败时，可在页面当前选择的学期与目标学期一致且表格记录可完整解析的情况下，从渲染出的周课表恢复数据。网页失败阶段通过固定短码报告，日志不输出页面正文、学生编号或会话。
 
 ## 开发与交付约定
 
@@ -50,6 +51,7 @@
 - 执行 `pwsh -File scripts/build-harmony-preview.ps1` 可生成独立 DevEco 工程 `dist/native-harmony-preview` 和 `dist/AoxiangAssistant-harmony-1000001-debug-unsigned.hap`。脚本构建后检查 `www` 下的启动清单、App 脚本和入口 HTML。包名为 `com.valuelesser.aoxiangassistant.uniapp`，版本号递增至 `1000001`，前端资源版本递增至 `101`。重新生成可通过 `-NativeProject`、`-NativeVersion` 和 `-ResourceVersion` 指定新目录和版本。
 - 新版原生工程使用 uni-app 5.39 资源和 OHPM `@dcloudio/uni-app-runtime@5.38.2026112501`，目标与兼容版本为 API 24。已通过 DevEco 构建和 HAP 内启动资源检查。用户签名安装并打开后，无线 HDC 确认设备已运行 `1000001`；ArkWeb 报告页面展示与加载结束并收到触摸事件，进程持续运行，未再记录首包的缺文件异常。此结果覆盖本次启动验证。[鸿蒙调试签名](https://uniapp.dcloud.net.cn/tutorial/harmony/runbuild)
 - 教务联调包通过 `pwsh -File scripts/build-harmony-preview.ps1 -NativeProject dist/native-harmony-1000003 -NativeVersion 1000003 -ResourceVersion 103` 构建。产物为 `dist/AoxiangAssistant-harmony-1000003-debug-unsigned.hap`。已通过 DevEco 构建并检查包内启动资源和非导出的教务 Ability。联调日志使用 `AoxiangPortal` 标签，记录打开窗口、采集结束和清除会话等状态。签名与真机在线验收待完成。
+- 课表采集修正版使用 `-NativeProject dist/native-harmony-1000004 -NativeVersion 1000004 -ResourceVersion 104`，未签名验证包为 `dist/AoxiangAssistant-harmony-1000004-debug-unsigned.hap`。失败日志可区分网页加载、学期、学生信息、排课响应、认证和数据容量。
 
 ## 验证记录
 
@@ -62,3 +64,4 @@
 | 2026-12-15 | Android/iOS 教务前台同步入口及结构化课表路径。 | 16 项测试和类型检查通过，合成 WebView 验证上游请求链、分片回传和身份字段隔离。H5、App、App-Harmony 资源编译成功，并确认在线桥接只进入 App 产物。真实校方会话、原生回调和签名包安装均待验证。 |
 | 2026-12-15 | 考试同步和按学期缓存，事项、周课表与月历考试显示。 | 19 项测试、类型检查和三端资源编译通过。Chrome 合成考试缓存通过考试周翻页、时间叠加、月历、全部考试、手动编辑后缓存保留与课表导出不包含考试。校方真实考试页和签名原生包待验收。 |
 | 2026-12-15 | 鸿蒙校方登录窗口、课表与考试同步、ArkWeb 登录状态清理。 | 19 项测试、类型检查和三端资源编译通过。合成教务页验证鸿蒙与 Android/iOS 回传相同业务字段，排除内部学生编号，并验证外站无法触发采集。真机待验证校方登录、确认保存、重启后会话复用和清除登录。 |
+| 2026-12-15 | 修正鸿蒙登录之后的课表采集与失败反馈。 | 鸿蒙真机 `1000003` 登录后返回采集失败，同一时间段 ArkWeb 记录教务域 HTTP 500。旧版日志无法定位该请求的具体接口。模拟 `print-data` 返回 500 时，同学期的网页表格可恢复课表，学期不一致时拒绝更新。20 项测试、类型检查、H5 与 App 资源编译及 `1000004` HAP 构建通过。修正版待签名真机验收。 |

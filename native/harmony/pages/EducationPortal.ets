@@ -1,9 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { finishPortal, getPortalEntry, getPortalRequestId, getPortalScript } from '../entryability/EducationPortal';
 
 const CAMPUS_HTTPS = /^https:\/\/(?:[a-z0-9-]+\.)*nwpu\.edu\.cn(?::443)?(?:[/?#]|$)/;
 const STUDENT_PAGE = /^https:\/\/jwxt\.nwpu\.edu\.cn(?::443)?\/student\/(?!sso-login(?:[/?#]|$)|login(?:[/?#]|$))/;
+const COURSE_URL = 'https://jwxt.nwpu.edu.cn/student/for-std/course-table';
 
 @Entry
 @Component
@@ -14,6 +16,7 @@ struct EducationPortal {
   private readTimer: number = -1;
   private generation: number = 0;
   private completed: boolean = false;
+  private openedCoursePage: boolean = false;
   @State collecting: boolean = false;
 
   private stopCollecting(): void {
@@ -33,15 +36,25 @@ struct EducationPortal {
 
   private async collect(url: string): Promise<void> {
     if (this.collecting || this.completed || !STUDENT_PAGE.test(url)) return;
+    if (!this.openedCoursePage && !url.startsWith(COURSE_URL)) {
+      this.openedCoursePage = true;
+      try {
+        this.controller.loadUrl(COURSE_URL);
+        return;
+      } catch {
+        hilog.warn(0x0001, 'AoxiangPortal', 'Cannot navigate to the timetable');
+      }
+    }
+    hilog.info(0x0001, 'AoxiangPortal', 'Started timetable collection');
     this.collecting = true;
     const generation = ++this.generation;
     const deadline = Date.now() + 70000;
     try {
       // Return immediately from the injected call. Read the eventual value on this same document.
-      await this.controller.runJavaScript(`window.__aoxiangPortalResult = ''; void (${getPortalScript()});`);
+      await this.controller.runJavaScript(`window.__aoxiangPortalResult = ''; void (${getPortalScript()}); true;`);
       await this.readResult(generation, deadline);
     } catch {
-      if (generation === this.generation) this.close('error:教务数据读取失败。');
+      if (generation === this.generation) this.close('error:无法启动教务课表采集。');
     }
   }
 
@@ -66,6 +79,9 @@ struct EducationPortal {
           } catch {
             // Current WebView authentication remains available in memory.
           }
+        } else {
+          const stage = payload.match(/"stage":"(course-page|semester|student|timetable|session|size)"/)?.[1];
+          hilog.warn(0x0001, 'AoxiangPortal', 'Timetable collection failed at %{public}s', stage ?? 'unknown');
         }
         this.close(payload);
         return;
@@ -78,7 +94,7 @@ struct EducationPortal {
         void this.readResult(generation, deadline);
       }, 350);
     } catch {
-      if (generation === this.generation) this.close('error:教务数据读取失败。');
+      if (generation === this.generation) this.close('error:无法读取鸿蒙网页返回的教务数据。');
     }
   }
 
