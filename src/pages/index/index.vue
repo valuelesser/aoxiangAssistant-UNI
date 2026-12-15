@@ -12,10 +12,10 @@
         </view>
         <view class="actions">
           <!-- #ifdef APP-PLUS || APP-HARMONY -->
-          <button size="mini" :disabled="syncing" @click="syncPortal()">同步</button>
+          <button size="mini" :disabled="syncing || balanceBusy" @click="syncPortal()">同步</button>
           <!-- #endif -->
           <!-- #ifdef APP-HARMONY -->
-          <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
+          <button size="mini" :disabled="syncing || balanceBusy" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
@@ -31,7 +31,7 @@
       <view class="day-agenda grade-overview">
         <view class="heading">
           <text class="agenda-heading">成绩概览</text>
-          <button size="mini" @click="openGrades">成绩明细</button>
+          <button size="mini" :disabled="balanceBusy" @click="openGrades">成绩明细</button>
         </view>
         <view class="overview-metrics">
           <view class="overview-metric">
@@ -50,6 +50,10 @@
         <text v-if="overviewDate" class="overview-label">最近同步 {{ overviewDate }}</text>
         <!-- #endif -->
       </view>
+      <!-- #endif -->
+
+      <!-- #ifdef H5 || APP-HARMONY -->
+      <CampusBalances :key="balanceRevision" :demo="dockDemo" :disabled="syncing" @busy="balanceBusy = $event" />
       <!-- #endif -->
 
       <view class="day-agenda today-agenda">
@@ -123,7 +127,7 @@
       <text v-if="!semester" class="empty">新建学期或导入课表后可查看课程和周次。</text>
       <text v-if="status" class="status" role="status">{{ status }}</text>
     </view>
-    <DockBar current="index" :demo="dockDemo" />
+    <DockBar v-if="!balanceBusy" current="index" :demo="dockDemo" />
     <view v-if="overlap.length" class="scrim" @click="overlap = []">
       <view class="overlap-panel" @click.stop>
         <view class="heading">
@@ -144,6 +148,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
 import DockBar from '../../components/DockBar.vue'
+import CampusBalances from '../../components/CampusBalances.vue'
 import { openDockPage } from '../../model/dock'
 import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, meetingsOn, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
@@ -168,6 +173,7 @@ import { openPortalSchedule } from '../../model/portal-app'
 // #ifdef APP-HARMONY
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
 import { clearGradebook, loadGradebook } from '../../model/grade-storage'
+import { clearBalances } from '../../model/campus-balances'
 // #endif
 // #ifdef APP-PLUS || APP-HARMONY
 import { mergePortalSchedule } from '../../model/portal-schedule'
@@ -188,6 +194,8 @@ const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
 const dockDemo = ref(false)
+const balanceBusy = ref(false)
+const balanceRevision = ref(0)
 // #ifdef H5 || APP-HARMONY
 const overview = ref<Gradebook>()
 const overviewAverage = computed(() => weightedScore(bestGrades(overview.value?.grades ?? [])))
@@ -201,9 +209,7 @@ onLoad(options => {
 // #ifdef APP-HARMONY
 const overviewDate = ref('')
 // #endif
-// #ifdef APP-PLUS || APP-HARMONY
 const syncing = ref(false)
-// #endif
 const today = ref(Date.parse(localDateText()))
 let swipeStart: { x: number; y: number } | undefined
 let swallowTap = false
@@ -399,7 +405,7 @@ function offerImport(text: string) {
 
 // #ifdef APP-PLUS || APP-HARMONY
 async function syncPortal(accountMode = false) {
-  if (syncing.value) return
+  if (syncing.value || balanceBusy.value) return
   syncing.value = true
   status.value = ''
   try {
@@ -447,7 +453,7 @@ function showPortalAccountMenu() {
 }
 
 function forgetPortalSession() {
-  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期和考试。手动事项和主题设置会保留。',
+  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期、考试及校园余额。手动事项和主题设置会保留。',
     success: response => {
       if (!response.confirm) return
       try {
@@ -458,6 +464,8 @@ function forgetPortalSession() {
       }
       try {
         clearGradebook()
+        clearBalances()
+        balanceRevision.value++
         overview.value = undefined
         overviewDate.value = ''
         const next = emptySchedule()

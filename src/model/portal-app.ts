@@ -82,10 +82,18 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
 
 // #ifdef APP-HARMONY
 import gradesSource from './portal-grades-page.js?raw'
+import balanceSource from './campus-balance-page.js?raw'
 import { parseGradeSync } from './grades'
+import { validBalance } from './campus-balances'
+import type { BalanceService } from './campus-balances'
+
+const balanceEntries = {
+  electricity: 'https://yktapp.nwpu.edu.cn/berserker-auth/cas/login/supwisdom?targetUrl=https%3A%2F%2Fyktapp.nwpu.edu.cn%2Fplat',
+  network: 'https://zizhu.nwpu.edu.cn:8900/home',
+}
 
 type HarmonyPortal = {
-  openPortal: (entry: string, script: string, accountMode: boolean, grades: boolean) => string
+  openPortal: (entry: string, script: string, accountMode: boolean, grades: boolean, balance?: string) => string
   readPortal: () => string
   clearPortalSession: () => boolean
 }
@@ -100,9 +108,9 @@ function harmonyPortal(): HarmonyPortal {
   return harmonyModule
 }
 
-async function runHarmonyPortal(script: string, accountMode: boolean, grades: boolean) {
+async function runHarmonyPortal(script: string, accountMode: boolean, grades: boolean, balance?: BalanceService) {
   const portal = harmonyPortal()
-  const failure = portal.openPortal(portalEntry, script, accountMode, grades)
+  const failure = portal.openPortal(balance ? balanceEntries[balance] : portalEntry, script, accountMode, grades, balance || '')
   if (failure) throw new Error(failure)
   let json = ''
   for (;;) {
@@ -136,6 +144,13 @@ export async function openHarmonyPortalGrades() {
     throw new Error(messages[payload.stage] ?? '教务成绩读取失败。')
   }
   return parseGradeSync(payload)
+}
+
+export async function openHarmonyBalance(service: BalanceService): Promise<number | undefined> {
+  const payload = await runHarmonyPortal(balanceSource, false, false, service)
+  if (!payload) return
+  if (payload.ok !== true || !validBalance(service, payload.value)) throw new Error('校方余额读取失败。')
+  return payload.value
 }
 
 export function clearHarmonyPortalSession(): void {

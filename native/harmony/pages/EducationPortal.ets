@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { clearBrowserSession, finishPortal, getPortalAccountMode, getPortalEntry, getPortalGradeMode, getPortalRequestId,
+import { clearBrowserSession, finishPortal, getPortalAccountMode, getPortalBalanceService, getPortalEntry, getPortalGradeMode, getPortalRequestId,
   getPortalScript } from '../entryability/EducationPortal';
 import { EducationAuthError, educationSessionUrl, obtainToken, SmsChallenge, startLogin, usableToken,
   validateSms, validateToken } from '../entryability/EducationAuth';
@@ -11,6 +11,9 @@ const CAMPUS_HTTPS = /^https:\/\/(?:[a-z0-9-]+\.)*nwpu\.edu\.cn(?::443)?(?:[/?#]
 const STUDENT_PAGE = /^https:\/\/jwxt\.nwpu\.edu\.cn(?::443)?\/student\/(?!sso-login(?:[/?#]|$)|login(?:[/?#]|$))/;
 const COURSE_URL = 'https://jwxt.nwpu.edu.cn/student/for-std/course-table';
 const GRADES_URL = 'https://jwxt.nwpu.edu.cn/student/for-std/grade/sheet/';
+const NETWORK_ORIGIN = /^https:\/\/zizhu\.nwpu\.edu\.cn:8900(?:[/?#]|$)/;
+const NETWORK_HOME = /^https:\/\/zizhu\.nwpu\.edu\.cn:8900\/home\/?(?:[?#]|$)/;
+const CARD_PAGE = /^https:\/\/yktapp\.nwpu\.edu\.cn(?::443)?\/(?:plat(?:[/?#]|$)|jfdt\/)/;
 
 @Entry
 @Component
@@ -23,6 +26,7 @@ struct EducationPortal {
   private completed: boolean = false;
   private openedTargetPage: boolean = false;
   private gradeMode: boolean = getPortalGradeMode();
+  private balanceService: string = getPortalBalanceService();
   private challenge: SmsChallenge | undefined;
   private authenticationAttempt: number = 0;
   private failures: number = 0;
@@ -46,6 +50,7 @@ struct EducationPortal {
 
   async aboutToAppear(): Promise<void> {
     try {
+      if (this.balanceService === 'network') return;
       const account = await readAccount(this.abilityContext());
       if (this.completed) return;
       if (account) {
@@ -53,8 +58,10 @@ struct EducationPortal {
         this.username = account.username;
       }
       if (!this.accountMode && account && usableToken(account.token)) {
-        this.entry = educationSessionUrl(this.credentialEntry, account.token);
-      } else if (!this.accountMode && account) {
+        this.entry = this.balanceService === 'electricity'
+          ? this.credentialEntry + '&idToken=' + encodeURIComponent(account.token)
+          : educationSessionUrl(this.credentialEntry, account.token);
+      } else if (!this.accountMode && account && !this.balanceService) {
         this.accountMode = true;
         this.authMessage = '统一会话已过期，请重新验证账号，或使用校方网页登录。';
       }
@@ -96,7 +103,8 @@ struct EducationPortal {
   }
 
   private fallBackToWebLogin(): boolean {
-    if (!this.entry.startsWith('https://uis.nwpu.edu.cn/cas/login?')) return false;
+    if (!this.entry.startsWith('https://uis.nwpu.edu.cn/cas/login?') &&
+      !(this.balanceService === 'electricity' && this.entry.includes('&idToken='))) return false;
     try {
       this.controller.loadUrl(this.credentialEntry);
       this.entry = this.credentialEntry;
@@ -199,6 +207,13 @@ struct EducationPortal {
   }
 
   private async collect(url: string): Promise<void> {
+    if (this.balanceService) {
+      if (!this.completed && !this.collecting && this.isBalancePage(url)) {
+        this.collecting = true;
+        await this.pollBalance(++this.generation, Date.now() + 90000);
+      }
+      return;
+    }
     if (this.collecting || this.completed || !STUDENT_PAGE.test(url)) return;
     const target = this.gradeMode ? GRADES_URL : COURSE_URL;
     if (!this.openedTargetPage && !url.startsWith(target)) {
@@ -223,6 +238,38 @@ struct EducationPortal {
     } catch {
       if (generation === this.generation) this.close('error:无法启动教务数据采集。');
     }
+  }
+
+  private isBalancePage(url: string): boolean {
+    return this.balanceService === 'network' ? NETWORK_HOME.test(url) : CARD_PAGE.test(url);
+  }
+
+  private async pollBalance(generation: number, deadline: number): Promise<void> {
+    if (generation !== this.generation) return;
+    try {
+      if (!this.isBalancePage(this.controller.getUrl())) {
+        this.stopCollecting();
+        return;
+      }
+      const raw = await this.controller.runJavaScript(`(${getPortalScript()})(${JSON.stringify(this.balanceService)})`);
+      if (generation !== this.generation) return;
+      const result = raw && raw !== 'null' ? JSON.parse(raw) as string : '';
+      if (typeof result === 'string' && result.startsWith('{"ok":true,"value":')) {
+        try {
+          webview.WebCookieManager.saveCookieSync();
+        } catch { /* The current browser session remains available. */ }
+        hilog.info(0x0001, 'AoxiangPortal', 'Collected campus balance');
+        this.close(result);
+        return;
+      }
+    } catch {
+      if (generation !== this.generation) return;
+    }
+    if (Date.now() > deadline) {
+      this.close('error:未读取到余额，请确认校方页面已登录并显示账户余额。');
+      return;
+    }
+    this.readTimer = setTimeout(() => { void this.pollBalance(generation, deadline); }, 700);
   }
 
   private async readResult(generation: number, deadline: number): Promise<void> {
@@ -282,7 +329,9 @@ struct EducationPortal {
     Column() {
       Row({ space: 12 }) {
         Button('关闭').onClick(() => this.close('cancel'))
-        Text(this.gradeMode ? (this.collecting ? '正在读取成绩…' : '教务登录与成绩同步')
+        Text(this.balanceService === 'network' ? '校园网自助服务'
+          : this.balanceService === 'electricity' ? '一卡通电量查询'
+          : this.gradeMode ? (this.collecting ? '正在读取成绩…' : '教务登录与成绩同步')
           : (this.collecting ? '正在读取课表与考试…' : '教务登录与课表同步'))
           .fontSize(18)
           .fontWeight(FontWeight.Medium)
@@ -331,7 +380,8 @@ struct EducationPortal {
         .enableAutoFill(false)
         .domStorageAccess(true)
         .mixedMode(MixedMode.None)
-        .onLoadIntercept(event => !CAMPUS_HTTPS.test(event.data.getRequestUrl()) && event.data.isMainFrame())
+        .onLoadIntercept(event => event.data.isMainFrame() &&
+          !(this.balanceService === 'network' ? NETWORK_ORIGIN : CAMPUS_HTTPS).test(event.data.getRequestUrl()))
         .onPageBegin(() => this.stopCollecting())
         .onPageEnd(event => {
           void this.collect(event.url);
@@ -339,7 +389,7 @@ struct EducationPortal {
         .onSslErrorEventReceive(event => event.handler.handleCancel())
         .onErrorReceive(event => {
           if (event.request.isMainFrame() && !this.fallBackToWebLogin()) {
-            this.close('error:教务网页加载失败，请检查网络后重试。');
+            this.close('error:校园服务网页加载失败，请检查网络后重试。');
           }
         })
         .onHttpErrorReceive(event => {
