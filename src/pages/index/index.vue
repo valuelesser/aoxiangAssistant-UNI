@@ -13,8 +13,11 @@
         <view class="actions">
           <button size="mini" @click="openAgenda">事项</button>
           <button size="mini" @click="openManagement">管理</button>
-          <!-- #ifdef APP-PLUS -->
+          <!-- #ifdef APP-PLUS || APP-HARMONY -->
           <button size="mini" :disabled="syncing" @click="syncPortal">同步</button>
+          <!-- #endif -->
+          <!-- #ifdef APP-HARMONY -->
+          <button size="mini" :disabled="syncing" @click="forgetPortalSession">清除登录</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
@@ -112,7 +115,13 @@ import type { Exam } from '../../model/exams'
 import { showExamDetails } from '../../model/exam-ui'
 // #ifdef APP-PLUS
 import { openPortalSchedule } from '../../model/portal-app'
+// #endif
+// #ifdef APP-HARMONY
+import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
+// #endif
+// #ifdef APP-PLUS || APP-HARMONY
 import { mergePortalSchedule } from '../../model/portal-schedule'
+import type { PortalScheduleResult } from '../../model/portal-schedule'
 // #endif
 
 const backup = ref<ScheduleBackup>()
@@ -128,7 +137,7 @@ const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
-// #ifdef APP-PLUS
+// #ifdef APP-PLUS || APP-HARMONY
 const syncing = ref(false)
 // #endif
 const today = ref(0)
@@ -293,13 +302,20 @@ function offerImport(text: string) {
   }
 }
 
-// #ifdef APP-PLUS
+// #ifdef APP-PLUS || APP-HARMONY
 async function syncPortal() {
   if (syncing.value) return
   syncing.value = true
   status.value = ''
   try {
-    const result = await openPortalSchedule()
+    let fetched: PortalScheduleResult | undefined
+    // #ifdef APP-PLUS
+    fetched = await openPortalSchedule()
+    // #endif
+    // #ifdef APP-HARMONY
+    fetched = await openHarmonyPortalSchedule()
+    // #endif
+    const result = fetched
     if (!result) return
     uni.showModal({ title: '保存教务课表', content: `已读取「${result.semester.name}」${result.courses.length} 门课程。继续会更新该学期之前同步的课程。`,
       success: response => {
@@ -323,6 +339,21 @@ async function syncPortal() {
   } finally {
     syncing.value = false
   }
+}
+// #endif
+
+// #ifdef APP-HARMONY
+function forgetPortalSession() {
+  uni.showModal({ title: '清除教务登录状态', content: '下次同步课表和考试时需要重新登录。',
+    success: response => {
+      if (!response.confirm) return
+      try {
+        clearHarmonyPortalSession()
+        status.value = '已清除教务登录状态。'
+      } catch (error) {
+        status.value = error instanceof Error ? error.message : '教务登录状态清理失败，请重试。'
+      }
+    } })
 }
 // #endif
 

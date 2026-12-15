@@ -99,4 +99,16 @@ test('reads the authenticated course-table and print-data pages in the WebView f
   assert.equal(result.courses[0].name, '高等数学')
   assert.deepEqual(result.examRows, [{ name: '高等数学', date: '2027-01-11', startTime: '9:30', endTime: '11:30',
     location: '长安', type: '期末考试' }])
+
+  calls.length = 0
+  await runInNewContext(`(${source})(null, '2026-12-15')`, context)
+  assert.deepEqual(calls, [...fixture.keys()])
+  assert.equal(locations.length, 0)
+  assert.equal(window.__aoxiangPortalResult, response)
+
+  const untrusted = { ...context, location: { ...location, origin: 'https://example.org' }, window: {} }
+  calls.length = 0
+  await runInNewContext(`(${source})(null, '2026-12-15')`, untrusted)
+  assert.equal(calls.length, 0)
+  assert.equal(untrusted.window.__aoxiangPortalResult, undefined)
 })

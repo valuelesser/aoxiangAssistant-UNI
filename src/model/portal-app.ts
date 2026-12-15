@@ -67,3 +67,47 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
   })
 }
 // #endif
+
+// #ifdef APP-HARMONY
+type HarmonyPortal = {
+  openPortal: (entry: string, script: string) => string
+  readPortal: () => string
+  clearPortalSession: () => boolean
+}
+
+let harmonyModule: HarmonyPortal | undefined
+
+function harmonyPortal(): HarmonyPortal {
+  if (harmonyModule) return harmonyModule
+  const runtime = uni as typeof uni & { requireUTSPlugin?: (name: string) => HarmonyPortal | undefined }
+  harmonyModule = runtime.requireUTSPlugin?.('aoxiang-education')
+  if (!harmonyModule) throw new Error('当前安装包缺少鸿蒙教务登录模块。')
+  return harmonyModule
+}
+
+export async function openHarmonyPortalSchedule(): Promise<PortalScheduleResult | undefined> {
+  const portal = harmonyPortal()
+  const failure = portal.openPortal(portalEntry, `(${pageSource})(null, ${JSON.stringify(localDateText())})`)
+  if (failure) throw new Error(failure)
+  let json = ''
+  for (;;) {
+    const message = portal.readPortal()
+    if (message === 'cancel') return
+    if (message.startsWith('error:')) throw new Error(message.slice(6))
+    if (message.startsWith('chunk:')) {
+      json += message.slice(6)
+      continue
+    }
+    if (message.startsWith('done:')) {
+      const payload = JSON.parse(json + message.slice(5))
+      if (payload.ok !== true) throw new Error('教务课表读取失败，请确认已登录后重试。')
+      return parsePortalSchedule(payload)
+    }
+    await new Promise(resolve => setTimeout(resolve, 350))
+  }
+}
+
+export function clearHarmonyPortalSession(): void {
+  if (!harmonyPortal().clearPortalSession()) throw new Error('教务登录状态清理失败，请重试。')
+}
+// #endif

@@ -49,12 +49,17 @@ try {
     $app | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $appFile -Encoding utf8
 
     $entryFile = Join-Path $project 'entry/src/main/ets/entryability/EntryAbility.ets'
+    $nativeSources = Join-Path $repo 'native/harmony'
+    Get-ChildItem -LiteralPath $nativeSources |
+        Copy-Item -Destination (Join-Path $project 'entry/src/main/ets') -Recurse -Force
     @'
-import { UniEntryAbility } from '@dcloudio/uni-app-runtime';
+import { uni, UniEntryAbility } from '@dcloudio/uni-app-runtime';
+import { openPortal, readPortal, clearPortalSession } from './EducationPortal';
 import { initUniModules } from '../uni_modules/index.generated';
 import BuildProfile from 'BuildProfile';
 
 initUniModules();
+uni.registerUTSPlugin('aoxiang-education', { openPortal, readPortal, clearPortalSession });
 
 export default class EntryAbility extends UniEntryAbility {
   constructor() {
@@ -67,7 +72,22 @@ export default class EntryAbility extends UniEntryAbility {
     $moduleText = Get-Content -LiteralPath $abilityFile -Raw
     $moduleText = $moduleText.Replace('"installationFree": false,', '"installationFree": false,' +
         [Environment]::NewLine + '    "requestPermissions": [{"name": "ohos.permission.INTERNET"}],')
+    $moduleText = $moduleText.Replace('"abilities": [', @'
+"abilities": [
+      {
+        "name": "PortalAbility",
+        "srcEntry": "./ets/entryability/PortalAbility.ets",
+        "exported": false,
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background"
+      },
+'@)
     Set-Content -LiteralPath $abilityFile -Value $moduleText -Encoding utf8
+
+    $pagesFile = Join-Path $project 'entry/src/main/resources/base/profile/main_pages.json'
+    $pages = Get-Content -LiteralPath $pagesFile -Raw | ConvertFrom-Json -AsHashtable
+    $pages.src += 'pages/EducationPortal'
+    $pages | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $pagesFile -Encoding utf8
 
     foreach ($part in 'AppScope', 'entry/src/main') {
         $labelFile = Join-Path $project "$part/resources/base/element/string.json"
@@ -89,6 +109,9 @@ export default class EntryAbility extends UniEntryAbility {
         'resources/resfile/apps/HBuilder/www/app-service.js', 'resources/resfile/apps/HBuilder/www/__uniappview.html') {
         if ($entry -notin $entries) { throw "HAP 缺少启动资源 $entry。" }
     }
+    $packedModule = & tar.exe -xOf $hap module.json | ConvertFrom-Json
+    $portalAbility = $packedModule.module.abilities | Where-Object name -eq 'PortalAbility'
+    if (-not $portalAbility -or $portalAbility.exported -ne $false) { throw 'HAP 缺少应用内部教务登录能力。' }
     $artifact = Join-Path $outputRoot "AoxiangAssistant-harmony-$NativeVersion-debug-unsigned.hap"
     if (Test-Path -LiteralPath $artifact) { throw "目标包已存在：$artifact。请使用新的版本号。" }
     Copy-Item -LiteralPath $hap -Destination $artifact

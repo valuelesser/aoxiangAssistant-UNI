@@ -1,0 +1,83 @@
+import { webview } from '@kit.ArkWeb';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { getAbilityContext } from '@dcloudio/uni-app-runtime';
+
+const ENTRY = 'https://jwxt.nwpu.edu.cn/student/sso-login';
+const CHUNK_SIZE = 16000;
+
+let entryUrl = '';
+let collectScript = '';
+let result = '';
+let offset = 0;
+let active = false;
+let requestId = 0;
+
+export function openPortal(url: string, script: string): string {
+  if (active || result) return '教务窗口正在使用中。';
+  const context = getAbilityContext();
+  if (!context || url !== ENTRY) return '无法打开教务登录窗口。';
+  entryUrl = url;
+  collectScript = script;
+  active = true;
+  const id = ++requestId;
+  hilog.info(0x0001, 'AoxiangPortal', 'Opening campus sign-in');
+  void context.startAbility({
+    bundleName: context.abilityInfo.bundleName,
+    abilityName: 'PortalAbility'
+  }).catch(() => finishPortal(id, 'error:无法打开教务登录窗口。'));
+  return '';
+}
+
+export function getPortalEntry(): string {
+  return entryUrl;
+}
+
+export function getPortalScript(): string {
+  return collectScript;
+}
+
+export function getPortalRequestId(): number {
+  return requestId;
+}
+
+export function finishPortal(id: number, message: string): void {
+  if (!active || id !== requestId) return;
+  active = false;
+  entryUrl = '';
+  collectScript = '';
+  result = message;
+  offset = 0;
+  hilog.info(0x0001, 'AoxiangPortal', 'Portal closed with status %{public}s',
+    message === 'cancel' ? 'cancel' : message.startsWith('{"ok":true,') ? 'collected' : 'error');
+}
+
+export function readPortal(): string {
+  if (!result) return '';
+  if (result.length - offset > CHUNK_SIZE) {
+    const end = offset + CHUNK_SIZE;
+    const last = result.charCodeAt(end - 1);
+    const safeEnd = last >= 0xD800 && last <= 0xDBFF ? end - 1 : end;
+    const chunk = result.slice(offset, safeEnd);
+    offset = safeEnd;
+    return 'chunk:' + chunk;
+  }
+  const message = offset === 0 && (result === 'cancel' || result.startsWith('error:')) ? result
+    : 'done:' + result.slice(offset);
+  result = '';
+  offset = 0;
+  return message;
+}
+
+export function clearPortalSession(): boolean {
+  if (active) return false;
+  try {
+    webview.WebviewController.initializeWebEngine();
+    webview.WebCookieManager.clearAllCookiesSync();
+    webview.WebCookieManager.saveCookieSync();
+    webview.WebStorage.deleteAllData();
+    hilog.info(0x0001, 'AoxiangPortal', 'Cleared browser session');
+    return true;
+  } catch {
+    return false;
+  }
+}

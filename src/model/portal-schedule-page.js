@@ -3,8 +3,13 @@ async function collectTimetable(replyUrl, today) {
   if (location.origin !== 'https://jwxt.nwpu.edu.cn' || !location.pathname.startsWith('/student/')) return
 
   function deliver(result) {
-    const bytes = new TextEncoder().encode(JSON.stringify(result))
+    const json = JSON.stringify(result)
+    const bytes = new TextEncoder().encode(json)
     if (bytes.length > 1200000) return deliver({ ok: false })
+    if (replyUrl === null) {
+      window.__aoxiangPortalResult = json
+      return
+    }
     const data = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))
       .replace(/\+/g, '-').replace(/\//g, '_')
     const size = 1000
