@@ -12,10 +12,10 @@
 </template>
 
 <script setup lang="ts">
-import { openDockPage } from '../model/dock'
 import type { DockPage } from '../model/dock'
 
-const props = defineProps<{ current: DockPage; demo?: boolean }>()
+const props = defineProps<{ current: DockPage }>()
+const emit = defineEmits<{ select: [page: DockPage] }>()
 const items: Array<{ page: DockPage; label: string }> = [
   { page: 'index', label: '课表' },
   // #ifdef H5 || APP-HARMONY
@@ -26,7 +26,7 @@ const items: Array<{ page: DockPage; label: string }> = [
 ]
 
 function select(page: DockPage) {
-  if (page !== props.current) openDockPage(page, props.demo)
+  if (page !== props.current) emit('select', page)
 }
 </script>
 
