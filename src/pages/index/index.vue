@@ -44,7 +44,8 @@
 
         <view class="swipe-area" @touchstart="startSwipe" @touchend="finishSwipe" @touchcancel="cancelSwipe">
           <ScheduleGrid v-if="mode !== 'month'" :semester="semester" :week="mode === 'week' ? week : undefined"
-            :meetings="meetings" :today="today" :events="events" @meetings="chooseMeetings" @event="openEvent" />
+            :meetings="meetings" :today="today" :events="events" :exams="exams"
+            @meetings="chooseMeetings" @event="openEvent" @exam="openExam" />
           <view v-else class="month-grid">
             <text v-for="day in weekdayLabels" :key="day" class="month-heading">{{ day }}</text>
             <view v-for="cell in monthCells" :key="cell.date.getTime()" class="month-cell">
@@ -53,13 +54,18 @@
                 <text>{{ cell.day }}</text>
                 <text v-if="cell.meetings.length" class="month-count">{{ cell.meetings.length }} 次课</text>
                 <text v-if="cell.events.length" class="month-count">{{ cell.events.length }} 项日程</text>
+                <text v-if="cell.exams.length" class="exam-tag">{{ cell.exams.length }} 场考试</text>
               </button>
             </view>
           </view>
         </view>
         <view v-if="mode === 'month' && selectedDay" class="day-agenda">
           <text class="agenda-heading">{{ selectedDay.date.getUTCMonth() + 1 }} 月 {{ selectedDay.day }} 日安排</text>
-          <text v-if="!selectedDay.meetings.length && !selectedDay.events.length" class="empty">当天没有安排</text>
+          <text v-if="!selectedDay.meetings.length && !selectedDay.events.length && !selectedDay.exams.length" class="empty">当天没有安排</text>
+          <button v-for="exam in selectedDay.exams" :key="exam.id" class="agenda-course" @click="openExam(exam)">
+            <text>考试 · {{ exam.name }}</text>
+            <text class="agenda-note">{{ exam.startTime }}{{ exam.endTime ? `–${exam.endTime}` : '' }} {{ exam.location }}</text>
+          </button>
           <button v-for="meeting in selectedDay.meetings" :key="meeting.key" class="agenda-course"
             @click="openMeeting(meeting, selectedDay.date)">
             <text>{{ meeting.course.name }}</text>
@@ -97,10 +103,13 @@ import ScheduleGrid from '../../components/ScheduleGrid.vue'
 import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
 import type { ScheduleBackup, ScheduleMeeting } from '../../model/schedule'
-import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
+import { loadExams, loadSchedule, persistSchedule } from '../../model/schedule-storage'
 import { eventsOn } from '../../model/agenda'
 import type { ManualEvent } from '../../model/agenda'
 import { loadAgenda } from '../../model/agenda-storage'
+import { examsOn, includeExamWeeks, mergeExamRows } from '../../model/exams'
+import type { Exam } from '../../model/exams'
+import { showExamDetails } from '../../model/exam-ui'
 // #ifdef APP-PLUS
 import { openPortalSchedule } from '../../model/portal-app'
 import { mergePortalSchedule } from '../../model/portal-schedule'
@@ -117,6 +126,7 @@ const month = ref(0)
 const activeDay = ref<number>()
 const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
+const exams = ref<Exam[]>([])
 const status = ref('')
 // #ifdef APP-PLUS
 const syncing = ref(false)
@@ -125,16 +135,22 @@ const today = ref(0)
 let swipeStart: { x: number; y: number } | undefined
 let swallowTap = false
 const semesters = computed(() => backup.value?.settings.semesters ?? [])
-const semester = computed(() => semesters.value[semesterIndex.value])
+const semester = computed(() => {
+  const selected = semesters.value[semesterIndex.value]
+  return selected ? includeExamWeeks(selected, exams.value) : undefined
+})
 const meetings = computed(() => backup.value && semester.value
   ? weekMeetings(backup.value, semester.value.id, mode.value === 'all' ? undefined : week.value)
   : [])
 const monthBounds = computed(() => semester.value ? semesterMonthBounds(semester.value) : undefined)
-const monthCells = computed(() => mode.value === 'month' && backup.value && semester.value
-  ? monthCalendar(backup.value, semester.value, month.value).map(cell => ({
+const monthCells = computed(() => {
+  const selected = semester.value
+  if (mode.value !== 'month' || !backup.value || !selected) return []
+  return monthCalendar(backup.value, selected, month.value).map(cell => ({
     ...cell, events: cell.inMonth ? eventsOn(events.value, cell.date) : [],
+    exams: cell.inMonth ? examsOn(exams.value, cell.date, selected.id) : [],
   }))
-  : [])
+})
 const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === activeDay.value)
   ?? monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === today.value)
   ?? monthCells.value.find(cell => cell.inMonth))
@@ -145,11 +161,12 @@ onShow(() => {
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
+    exams.value = loadExams()
     const index = semesters.value.findIndex(item => item.id === lastSemesterId)
     if (index === -1) selectSemester(0)
     else {
       semesterIndex.value = index
-      week.value = Math.min(week.value, semesters.value[index].weekCount)
+      week.value = Math.min(week.value, semester.value?.weekCount ?? 1)
       if (mode.value === 'month' && monthBounds.value) {
         month.value = Math.max(monthBounds.value.first, Math.min(monthBounds.value.last, month.value))
       }
@@ -244,6 +261,10 @@ function openEvent(event: ManualEvent) {
   uni.showModal({ title: event.title, content, showCancel: false })
 }
 
+function openExam(exam: Exam) {
+  if (!swallowTap) showExamDetails(exam)
+}
+
 function offerImport(text: string) {
   let parsed: ScheduleBackup
   try {
@@ -285,10 +306,14 @@ async function syncPortal() {
         if (!response.confirm) return
         try {
           const next = mergePortalSchedule(loadSchedule() ?? emptySchedule(), result)
-          persistSchedule(next)
+          const cached = loadExams()
+          const nextExams = mergeExamRows(cached, result.examRows, result.semester.id)
+          persistSchedule(next, nextExams)
           backup.value = next
+          exams.value = nextExams
           selectSemester(semesters.value.findIndex(item => item.id === result.semester.id))
-          status.value = `已更新 ${result.courses.length} 门课程。`
+          status.value = nextExams === cached ? `已更新 ${result.courses.length} 门课程，考试沿用上次数据。`
+            : `已更新 ${result.courses.length} 门课程和 ${nextExams.filter(exam => exam.semesterId === result.semester.id).length} 场考试。`
         } catch {
           status.value = '课表保存失败，本地课表未更新。'
         }
@@ -390,7 +415,9 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date) {
 .month-day { display: flex; flex-direction: column; align-items: center; justify-content: center;
   width: 100%; height: 100%; padding: 0; border-radius: 4px; line-height: 1.3;
   font-size: 13px; color: inherit; background: transparent; }
-.month-count { margin-top: 3px; color: var(--schedule-muted); font-size: 9px; }
+.month-count, .exam-tag { margin-top: 2px; color: var(--schedule-muted); font-size: 9px; }
+.exam-tag { color: #ad2737; }
+.dark .exam-tag { color: #ffacb7; }
 .day-agenda { margin-top: 12px; border-radius: 8px; padding: 12px; background: var(--schedule-panel); }
 .agenda-heading { display: block; font-size: 14px; font-weight: 600; }
 .agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;

@@ -31,6 +31,11 @@
           <text class="course-name">{{ entry.event.title }}</text>
           <text class="note">{{ entry.event.startTime }}–{{ entry.event.endTime }}</text>
         </button>
+        <button v-for="entry in day.exams" :key="entry.exam.id" class="event-overlay exam-overlay"
+          :style="{ top: `${entry.top}%`, height: `${entry.height}%` }" @click="$emit('exam', entry.exam)">
+          <text class="course-name">考试 · {{ entry.exam.name }}</text>
+          <text class="note">{{ entry.exam.startTime }}{{ entry.exam.endTime ? `–${entry.exam.endTime}` : '' }}</text>
+        </button>
       </view>
     </view>
   </view>
@@ -38,24 +43,38 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { timetableAxis, weekDate } from '../model/schedule'
+import { sectionTime, timetableAxis, weekDate } from '../model/schedule'
 import type { ScheduleMeeting, Semester } from '../model/schedule'
 import { layoutDay } from '../model/timetable-layout'
 import { eventsOn, sectionOffset } from '../model/agenda'
 import type { ManualEvent } from '../model/agenda'
+import { examsOn } from '../model/exams'
+import type { Exam } from '../model/exams'
 
-const props = defineProps<{ semester: Semester; week?: number; meetings: ScheduleMeeting[]; today: number; events: ManualEvent[] }>()
-defineEmits<{ (event: 'meetings', value: ScheduleMeeting[]): void; (event: 'event', value: ManualEvent): void }>()
+const props = defineProps<{ semester: Semester; week?: number; meetings: ScheduleMeeting[]; today: number;
+  events: ManualEvent[]; exams: Exam[] }>()
+defineEmits<{ (event: 'meetings', value: ScheduleMeeting[]): void; (event: 'event', value: ManualEvent): void;
+  (event: 'exam', value: Exam): void }>()
 const weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 
 const axis = computed(() => timetableAxis(props.semester, props.meetings, props.week))
+
+function overlayPosition(periods: Array<{ start: string; end: string }>, startTime: string, endTime: string) {
+  const start = sectionOffset(periods, startTime) / periods.length * 100
+  const end = endTime ? sectionOffset(periods, endTime) / periods.length * 100
+    : Math.min(100, start + 100 / periods.length)
+  return { top: Math.min(98, start), height: Math.max(2, end - start) }
+}
+
 const days = computed(() => weekdayLabels.map((label, index) => {
   const date = props.week === undefined ? undefined : weekDate(props.semester, props.week, index + 1)
   const periods = axis.value
-  const events = date ? eventsOn(props.events, date).map(event => {
-    const start = sectionOffset(periods, event.startTime) / periods.length * 100
-    const end = sectionOffset(periods, event.endTime) / periods.length * 100
-    return { event, top: Math.min(98, start), height: Math.max(2, end - start) }
+  const events = date ? eventsOn(props.events, date).map(event => ({
+    event, ...overlayPosition(periods, event.startTime, event.endTime),
+  })) : []
+  const exams = date ? examsOn(props.exams, date, props.semester.id).map(exam => {
+    const times = periods.map(period => sectionTime(props.semester, exam.location, date, period.section))
+    return { exam, ...overlayPosition(times, exam.startTime, exam.endTime) }
   }) : []
   return {
     index,
@@ -64,6 +83,7 @@ const days = computed(() => weekdayLabels.map((label, index) => {
     today: date?.getTime() === props.today,
     blocks: layoutDay(props.meetings.filter(meeting => meeting.slot.dayOfWeek === index + 1), props.semester.sectionCount),
     events,
+    exams,
   }
 }))
 </script>
@@ -95,6 +115,8 @@ const days = computed(() => weekdayLabels.map((label, index) => {
   border: 1px solid; border-left-width: 2px; border-radius: 3px; background: var(--schedule-panel);
   color: inherit; text-align: left; line-height: 1.1; overflow: hidden; }
 .event-overlay::after { border: 0; }
+.exam-overlay { background: #fff0f0; border-color: #c93542; color: #7b1a27; }
+.exam-overlay .note { color: #7b1a27; }
 .course-name { font-size: 11px; font-weight: 600; }
 .note { margin-top: 2px; }
 </style>

@@ -46,6 +46,26 @@ async function collectTimetable(replyUrl, today) {
     return new Date(start + offset * 86400000).toISOString().slice(0, 10)
   }
 
+  function examRowsFrom(html) {
+    const page = new DOMParser().parseFromString(html, 'text/html')
+    const table = page.querySelector('#exams')
+    if (!table) return null
+    const rows = []
+    for (const row of table.querySelectorAll('tbody tr')) {
+      const time = row.querySelector('.time')
+      if (!time && row.querySelectorAll('td').length <= 1) continue
+      const match = time?.textContent?.trim().match(/(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s*~\s*(\d{1,2}:\d{2})/)
+      const nameCell = row.querySelector('td:nth-child(2)')
+      const name = nameCell?.querySelector('span')?.textContent?.trim()
+      if (!match || !name) return null
+      const location = Array.from(time.parentElement?.querySelectorAll('div:not(.time) span') ?? [],
+        part => part.textContent?.trim() ?? '').filter(Boolean).join(' ')
+      rows.push({ name, date: match[1], startTime: match[2], endTime: match[3], location,
+        type: nameCell.querySelector('.tag-span')?.textContent?.trim() ?? '' })
+    }
+    return rows
+  }
+
   try {
     const html = await request('/student/for-std/course-table')
     const list = html.match(/(?:var|const|let)\s+semesters\s*=\s*JSON\.parse\(\s*'([\s\S]*?)'\s*\)/)
@@ -91,7 +111,11 @@ async function collectTimetable(replyUrl, today) {
       teachers: Array.isArray(row.teachers) ? row.teachers.map(teacher => typeof teacher === 'object' && teacher
         ? { nameZh: teacher.nameZh, name: teacher.name, teacherName: teacher.teacherName } : teacher) : [],
     }))
-    deliver({ ok: true, semester: { id, code, nameZh, name, startDate, endDate }, activities })
+    let examRows = null
+    try {
+      examRows = examRowsFrom(await request(`/student/for-std/exam-arrange/info/${encodeURIComponent(student)}`))
+    } catch { /* A failed exam request leaves the previous exam cache in place. */ }
+    deliver({ ok: true, semester: { id, code, nameZh, name, startDate, endDate }, activities, examRows })
   } catch {
     deliver({ ok: false })
   }

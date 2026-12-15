@@ -46,6 +46,7 @@ function namedTeacher(value: unknown): string {
 export interface PortalScheduleResult {
   semester: Semester
   courses: Course[]
+  examRows: unknown[] | null
 }
 
 export function parsePortalSchedule(value: unknown): PortalScheduleResult {
@@ -105,7 +106,7 @@ export function parsePortalSchedule(value: unknown): PortalScheduleResult {
   const semester = { id: semesterId, name: text(raw.nameZh) || text(raw.name) || text(raw.code) || '当前学期',
     startDate: new Date(startOfWeek).toISOString().slice(0, 10), endDate: new Date(end).toISOString().slice(0, 10),
     weekCount: Math.min(53, Math.floor((end - startOfWeek) / (7 * dayMs)) + 1), sectionCount: maxSection, sectionTimes: [] }
-  return { semester, courses: [...groups.values()] }
+  return { semester, courses: [...groups.values()], examRows: Array.isArray(payload.examRows) ? payload.examRows : null }
 }
 
 export function mergePortalSchedule(backup: ScheduleBackup, result: PortalScheduleResult): ScheduleBackup {

@@ -60,12 +60,23 @@ test('reads the authenticated course-table and print-data pages in the WebView f
   const scriptString = JSON.stringify(JSON.stringify([semester])).slice(1, -1)
   const html = `<input id="studentId" value="fixture-identity"><script>var semesters = JSON.parse('${scriptString}');</script>`
   const rows = Array.from({ length: 10 }, (_, index) => ({ ...activity, courseCode: `M${index}` }))
+  const examHtml = '<table id="exams"><tbody><tr><td class="time">2027-01-11 9:30~11:30</td><td>高等数学</td></tr></tbody></table>'
   const fixture = new Map([
     ['/student/for-std/course-table', html],
     ['/student/ws/semester/get/40', semester],
     ['/student/for-std/course-table/semester/40/print-data/fixture-identity', { studentTableVm: { activities: rows } }],
+    ['/student/for-std/exam-arrange/info/fixture-identity', examHtml],
   ])
-  const context = { location, window, AbortController, TextEncoder, btoa, setTimeout, clearTimeout,
+  class DOMParser {
+    parseFromString(html) {
+      assert.equal(html, examHtml)
+      const time = { textContent: '2027-01-11 9:30~11:30', parentElement: { querySelectorAll: () => [{ textContent: '长安' }] } }
+      const name = { querySelector: selector => ({ textContent: selector === 'span' ? '高等数学' : '期末考试' }) }
+      const row = { querySelector: selector => selector === '.time' ? time : name }
+      return { querySelector: selector => selector === '#exams' ? { querySelectorAll: () => [row] } : null }
+    }
+  }
+  const context = { location, window, AbortController, TextEncoder, btoa, setTimeout, clearTimeout, DOMParser,
     document: { querySelector: () => null }, fetch: async (path, options) => {
       calls.push(path)
       assert.equal(options.credentials, 'same-origin')
@@ -84,5 +95,8 @@ test('reads the authenticated course-table and print-data pages in the WebView f
   }
   const response = Buffer.from(message.payload, 'base64').toString('utf8')
   assert.ok(!response.includes('fixture-identity'))
-  assert.equal(parsePortalSchedule(JSON.parse(response)).courses[0].name, '高等数学')
+  const result = parsePortalSchedule(JSON.parse(response))
+  assert.equal(result.courses[0].name, '高等数学')
+  assert.deepEqual(result.examRows, [{ name: '高等数学', date: '2027-01-11', startTime: '9:30', endTime: '11:30',
+    location: '长安', type: '期末考试' }])
 })

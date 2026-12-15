@@ -5,6 +5,17 @@
 
       <template v-if="!eventDraft && !checklistDraft">
         <view class="panel">
+          <view class="row">
+            <text class="title">考试安排</text>
+            <button size="mini" @click="showPastExams = !showPastExams">{{ showPastExams ? '未结束' : '全部考试' }}</button>
+          </view>
+          <button v-for="exam in listedExams" :key="exam.id" class="exam-entry" @click="showExamDetails(exam)">
+            <text class="name exam-name">{{ exam.name }}</text>
+            <text class="detail">{{ exam.date }} {{ exam.startTime }}{{ exam.endTime ? `–${exam.endTime}` : '' }} {{ exam.location }}</text>
+          </button>
+          <text v-if="!listedExams.length" class="detail">{{ showPastExams ? '暂无考试安排' : '暂无未结束考试' }}</text>
+        </view>
+        <view class="panel">
           <view class="row"><text class="title">手动日程</text><button size="mini" @click="editEvent()">新增日程</button></view>
           <view v-for="entry in listedEvents" :key="entry.event.id" class="entry">
             <view class="row">
@@ -101,12 +112,17 @@ import type { Agenda, Checklist, ManualEvent } from '../../model/agenda'
 import { loadAgenda, persistAgenda } from '../../model/agenda-storage'
 import { classPeriodsOn } from '../../model/schedule'
 import type { ScheduleBackup } from '../../model/schedule'
-import { loadSchedule } from '../../model/schedule-storage'
+import { loadExams, loadSchedule } from '../../model/schedule-storage'
+import { sortedExams } from '../../model/exams'
+import type { Exam } from '../../model/exams'
+import { showExamDetails } from '../../model/exam-ui'
 
 const eventDraft = ref<{ existing: boolean; data: ManualEvent; weeks: string }>()
 const checklistDraft = ref<{ existing: boolean; data: Checklist; date: string; time: string; reminderIndex: number }>()
 const schedule = ref<ScheduleBackup>()
 const agenda = ref<Agenda>({ events: [], checklists: [] })
+const exams = ref<Exam[]>([])
+const showPastExams = ref(false)
 const status = ref('')
 const now = ref(Date.now())
 const repeatLabels = ['仅一次', '每周重复']
@@ -122,11 +138,13 @@ const listedEvents = computed(() => agenda.value.events.map(event => {
   || a.event.startTime.localeCompare(b.event.startTime)))
 const sortedChecklists = computed(() => [...agenda.value.checklists].sort((a, b) =>
   Number(checklistComplete(a)) - Number(checklistComplete(b)) || a.deadline.localeCompare(b.deadline)))
+const listedExams = computed(() => sortedExams(exams.value, showPastExams.value ? undefined : new Date(now.value)))
 
 onShow(() => {
   try {
     agenda.value = loadAgenda()
     schedule.value = loadSchedule()
+    exams.value = loadExams()
   } catch {
     status.value = '本地数据读取失败。'
   }
@@ -258,6 +276,10 @@ function apply(change: (current: Agenda) => void, message: string) {
 .dark .detail, .dark .status { color: #aabbd5; }
 .status { margin: 0 0 9px; }
 .entry { border-top: 1px solid #b9c8dc; padding-top: 10px; margin-top: 10px; }
+.exam-entry { display: block; margin-top: 8px; padding: 8px 6px; color: inherit; background: transparent;
+  text-align: left; line-height: 1.4; }
+.exam-entry::after { border: 0; }
+.exam-name { border-color: #c93542; }
 .item button { display: block; margin: 6px 0 0; text-align: left; }
 .item button.done { text-decoration: line-through; }
 .danger { color: #a01f33; }
