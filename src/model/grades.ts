@@ -26,6 +26,10 @@ export interface GradeSync {
   portraitGpa: number | null
 }
 
+export function formatGradeMetric(value: number | null, digits: number): string {
+  return value === null ? '--' : value.toFixed(digits)
+}
+
 export function parseGradeSync(value: unknown): GradeSync {
   if (!value || typeof value !== 'object') throw new Error('教务成绩数据无效。')
   const incoming = value as GradeSync

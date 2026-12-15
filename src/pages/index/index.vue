@@ -19,9 +19,6 @@
           <!-- #ifdef APP-HARMONY -->
           <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
-          <!-- #ifdef H5 || APP-HARMONY -->
-          <button size="mini" @click="openGrades">成绩</button>
-          <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
           <button v-if="backup" size="mini" @click="exportBackup">导出</button>
@@ -31,6 +28,31 @@
           <!-- #endif -->
         </view>
       </view>
+
+      <!-- #ifdef H5 || APP-HARMONY -->
+      <view class="day-agenda grade-overview">
+        <view class="heading">
+          <text class="agenda-heading">成绩概览</text>
+          <button size="mini" @click="openGrades">成绩明细</button>
+        </view>
+        <view class="overview-metrics">
+          <view class="overview-metric">
+            <text class="overview-label">总 GPA</text>
+            <text class="overview-value">{{ formatGradeMetric(overview?.portraitGpa ?? null, 3) }}</text>
+          </view>
+          <view class="overview-metric">
+            <text class="overview-label">加权成绩</text>
+            <text class="overview-value">{{ formatGradeMetric(overviewAverage, 2) }}</text>
+          </view>
+        </view>
+        <!-- #ifdef H5 -->
+        <text v-if="overviewDemo" class="overview-label">示例数据</text>
+        <!-- #endif -->
+        <!-- #ifdef APP-HARMONY -->
+        <text v-if="overviewDate" class="overview-label">最近同步 {{ overviewDate }}</text>
+        <!-- #endif -->
+      </view>
+      <!-- #endif -->
 
       <view class="day-agenda today-agenda">
         <view class="heading">
@@ -120,7 +142,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import ScheduleGrid from '../../components/ScheduleGrid.vue'
 import { currentSemesterWeek, emptySchedule, maxBackupSize, meetingDate, meetingsOn, monthCalendar, monthNumber, readScheduleBackup,
   sectionTime, semesterMonthBounds, weekDate, weekMeetings, writeScheduleBackup } from '../../model/schedule'
@@ -132,12 +154,19 @@ import { loadAgenda } from '../../model/agenda-storage'
 import { examsOn, includeExamWeeks, mergeExamRows } from '../../model/exams'
 import type { Exam } from '../../model/exams'
 import { showExamDetails } from '../../model/exam-ui'
+// #ifdef H5 || APP-HARMONY
+import { bestGrades, formatGradeMetric, weightedScore } from '../../model/grades'
+import type { Gradebook } from '../../model/grades'
+// #endif
+// #ifdef H5
+import { exampleGradebook } from '../../model/grades-example'
+// #endif
 // #ifdef APP-PLUS
 import { openPortalSchedule } from '../../model/portal-app'
 // #endif
 // #ifdef APP-HARMONY
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
-import { clearGradebook } from '../../model/grade-storage'
+import { clearGradebook, loadGradebook } from '../../model/grade-storage'
 // #endif
 // #ifdef APP-PLUS || APP-HARMONY
 import { mergePortalSchedule } from '../../model/portal-schedule'
@@ -157,6 +186,20 @@ const overlap = ref<ScheduleMeeting[]>([])
 const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
+// #ifdef H5 || APP-HARMONY
+const overview = ref<Gradebook>()
+const overviewAverage = computed(() => weightedScore(bestGrades(overview.value?.grades ?? [])))
+// #endif
+// #ifdef H5
+const overviewDemo = ref(false)
+onLoad(options => {
+  overviewDemo.value = options?.demo === '1' || new URLSearchParams(window.location.search).get('demo') === '1'
+  if (overviewDemo.value) overview.value = exampleGradebook
+})
+// #endif
+// #ifdef APP-HARMONY
+const overviewDate = ref('')
+// #endif
 // #ifdef APP-PLUS || APP-HARMONY
 const syncing = ref(false)
 // #endif
@@ -211,6 +254,15 @@ const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth &&
 
 onShow(() => {
   today.value = Date.parse(localDateText())
+  // #ifdef APP-HARMONY
+  overview.value = undefined
+  overviewDate.value = ''
+  try {
+    const grades = loadGradebook()
+    overview.value = grades
+    overviewDate.value = grades?.updatedAt.slice(0, 10) ?? ''
+  } catch { /* The grades page handles invalid cache and recovery. */ }
+  // #endif
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
@@ -244,7 +296,11 @@ function openAgenda() {
 
 // #ifdef H5 || APP-HARMONY
 function openGrades() {
-  uni.navigateTo({ url: '/pages/grades/index' })
+  let url = '/pages/grades/index'
+  // #ifdef H5
+  if (overviewDemo.value) url += '?demo=1'
+  // #endif
+  uni.navigateTo({ url })
 }
 // #endif
 
@@ -413,6 +469,8 @@ function forgetPortalSession() {
       }
       try {
         clearGradebook()
+        overview.value = undefined
+        overviewDate.value = ''
         const next = emptySchedule()
         if (backup.value) next.settings = { ...backup.value.settings, semesters: [] }
         persistSchedule(next, [])
@@ -523,6 +581,12 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .agenda-course { margin: 8px 0 0; padding: 8px; background: var(--schedule-course); color: inherit;
   text-align: left; line-height: 1.35; font-size: 13px; }
 .agenda-note { display: block; margin-top: 3px; color: var(--schedule-muted); font-size: 11px; }
+.grade-overview .heading button { margin: 0; background: var(--schedule-course); color: inherit; }
+.grade-overview .heading button::after { border: 0; }
+.overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 6px 0; }
+.overview-metric + .overview-metric { border-left: 1px solid var(--schedule-line); padding-left: 12px; }
+.overview-label { display: block; font-size: 12px; color: var(--schedule-muted); }
+.overview-value { display: block; color: var(--accent); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .today-date { font-size: 12px; color: var(--schedule-muted); }
 .today-entry { display: flex; align-items: baseline; gap: 10px; }
 .today-time { flex: 0 0 42px; font-variant-numeric: tabular-nums; }

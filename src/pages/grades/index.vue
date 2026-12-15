@@ -74,7 +74,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { bestGrades, weightedScore } from '../../model/grades'
+import { bestGrades, formatGradeMetric as formatNumber, weightedScore } from '../../model/grades'
 import type { Grade, Gradebook } from '../../model/grades'
 // #ifdef H5
 import { exampleGradebook } from '../../model/grades-example'
@@ -121,10 +121,6 @@ onLoad(options => {
   }
   // #endif
 })
-
-function formatNumber(value: number | null, digits: number) {
-  return value === null ? '--' : value.toFixed(digits)
-}
 
 function selectSemester(event: { detail: { value: string | number } }) {
   const next = Number(event.detail.value)
