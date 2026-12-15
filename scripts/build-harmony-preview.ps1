@@ -2,7 +2,9 @@
 param(
     [string] $NativeProject = 'dist/native-harmony-preview',
     [int] $NativeVersion = 1000001,
-    [int] $ResourceVersion = 101
+    [int] $ResourceVersion = 101,
+    [ValidateSet('debug', 'release')]
+    [string] $BuildMode = 'debug'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,6 +12,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $outputRoot = Join-Path $repo 'dist'
 $bundleName = 'com.valuelesser.aoxiangassistant.uniapp'
 $runtimeVersion = '5.38.2026112501'
+$appLabel = if ($BuildMode -eq 'release') { '翱翔助手' } else { '翱翔助手内测' }
 
 Push-Location -LiteralPath $repo
 try {
@@ -46,6 +49,7 @@ try {
     $appFile = Join-Path $project 'AppScope/app.json5'
     $app = Get-Content -LiteralPath $appFile -Raw | ConvertFrom-Json -AsHashtable
     $app.app.versionCode = $NativeVersion
+    $app.app.versionName = $manifest.version.name
     $app | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $appFile -Encoding utf8
 
     $entryFile = Join-Path $project 'entry/src/main/ets/entryability/EntryAbility.ets'
@@ -93,13 +97,13 @@ export default class EntryAbility extends UniEntryAbility {
         $labelFile = Join-Path $project "$part/resources/base/element/string.json"
         $labels = Get-Content -LiteralPath $labelFile -Raw | ConvertFrom-Json
         foreach ($label in $labels.string) {
-            if ($label.name -in 'app_name', 'EntryAbility_label') { $label.value = '翱翔助手内测' }
+            if ($label.name -in 'app_name', 'EntryAbility_label') { $label.value = $appLabel }
         }
         $labels | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $labelFile -Encoding utf8
     }
 
     Set-Location -LiteralPath $project
-    & devecocli build --product default --modules entry --build-mode debug
+    & devecocli build --product default --modules entry --build-mode $BuildMode
     if ($LASTEXITCODE -ne 0) { throw 'DevEco HAP 打包失败。' }
 
     $hap = Join-Path $project 'entry/build/default/outputs/default/entry-default-unsigned.hap'
@@ -110,9 +114,13 @@ export default class EntryAbility extends UniEntryAbility {
         if ($entry -notin $entries) { throw "HAP 缺少启动资源 $entry。" }
     }
     $packedModule = & tar.exe -xOf $hap module.json | ConvertFrom-Json
+    if ($packedModule.app.bundleName -ne $bundleName -or $packedModule.app.versionCode -ne $NativeVersion -or
+        $packedModule.app.versionName -ne $manifest.version.name) {
+        throw 'HAP 的应用标识或版本与构建参数不符。'
+    }
     $portalAbility = $packedModule.module.abilities | Where-Object name -eq 'PortalAbility'
     if (-not $portalAbility -or $portalAbility.exported -ne $false) { throw 'HAP 缺少应用内部教务登录能力。' }
-    $artifact = Join-Path $outputRoot "AoxiangAssistant-harmony-$NativeVersion-debug-unsigned.hap"
+    $artifact = Join-Path $outputRoot "AoxiangAssistant-harmony-$NativeVersion-$BuildMode-unsigned.hap"
     if (Test-Path -LiteralPath $artifact) { throw "目标包已存在：$artifact。请使用新的版本号。" }
     Copy-Item -LiteralPath $hap -Destination $artifact
     Get-FileHash -LiteralPath $artifact -Algorithm SHA256
