@@ -23,6 +23,7 @@ const items: Array<{ page: DockPage; label: string }> = [
   // #endif
   { page: 'agenda', label: '事项' },
   { page: 'manage', label: '管理' },
+  { page: 'settings', label: '设置' },
 ]
 
 function select(page: DockPage) {
@@ -60,4 +61,7 @@ function select(page: DockPage) {
 .icon-manage > view::before { content: ''; position: absolute; top: -1px; left: 2px; width: 3.5px; height: 3.5px;
   border-radius: 50%; background: currentColor; }
 .icon-manage > view:nth-child(2)::before { left: 6px; }
+.icon-settings { border: 2px dotted currentColor; border-radius: 50%; display: grid; place-items: center; }
+.icon-settings > view:first-child { width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
+.icon-settings > view:not(:first-child) { display: none; }
 </style>

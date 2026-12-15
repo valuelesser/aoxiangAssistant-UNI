@@ -71,6 +71,12 @@
           </view>
         </button>
       </view>
+      <!-- #ifdef H5 || APP-HARMONY -->
+      <view class="day-agenda heading bus-entry">
+        <text class="agenda-heading">校车出行</text>
+        <button size="mini" :disabled="syncing || balanceBusy" @click="emit('show-bus')">班次与预约</button>
+      </view>
+      <!-- #endif -->
 
       <template v-if="semester">
         <view class="modes">
@@ -170,6 +176,7 @@ import { openPortalSchedule } from '../../model/portal-app'
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
 import { clearGradebook, loadGradebook } from '../../model/grade-storage'
 import { clearBalances } from '../../model/campus-balances'
+import { clearBusSnapshot } from '../../model/campus-bus'
 // #endif
 // #ifdef APP-PLUS || APP-HARMONY
 import { mergePortalSchedule } from '../../model/portal-schedule'
@@ -190,7 +197,7 @@ const events = ref<ManualEvent[]>([])
 const exams = ref<Exam[]>([])
 const status = ref('')
 const props = defineProps<{ active: boolean; demo: boolean }>()
-const emit = defineEmits<{ 'show-grades': []; blocked: [value: boolean]; appearance: [dark: boolean] }>()
+const emit = defineEmits<{ 'show-grades': []; 'show-bus': []; blocked: [value: boolean]; appearance: [dark: boolean, accent: string] }>()
 const balanceBusy = ref(false)
 const balanceRevision = ref(0)
 // #ifdef H5 || APP-HARMONY
@@ -254,8 +261,8 @@ const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth &&
   ?? monthCells.value.find(cell => cell.inMonth))
 
 watch(() => balanceBusy.value || syncing.value, value => emit('blocked', value), { flush: 'sync' })
-watch(() => backup.value?.settings.darkMode, value => {
-  if (props.active) emit('appearance', Boolean(value))
+watch(() => backup.value?.settings, value => {
+  if (props.active) emit('appearance', Boolean(value?.darkMode), value?.themeColor ?? '')
 })
 
 watch(() => props.active, active => {
@@ -273,7 +280,7 @@ watch(() => props.active, active => {
   try {
     const lastSemesterId = semester.value?.id
     backup.value = loadSchedule()
-    emit('appearance', Boolean(backup.value?.settings.darkMode))
+    emit('appearance', Boolean(backup.value?.settings.darkMode), backup.value?.settings.themeColor ?? '')
     exams.value = loadExams()
     const index = semesters.value.findIndex(item => item.id === lastSemesterId)
     if (index === -1) selectSemester(0)
@@ -454,7 +461,7 @@ function showPortalAccountMenu() {
 }
 
 function forgetPortalSession() {
-  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期、考试及校园余额。手动事项和主题设置会保留。',
+  uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期、考试、校园余额及校车记录。手动事项和主题设置会保留。',
     success: response => {
       if (!response.confirm) return
       try {
@@ -466,6 +473,7 @@ function forgetPortalSession() {
       try {
         clearGradebook()
         clearBalances()
+        clearBusSnapshot()
         balanceRevision.value++
         overview.value = undefined
         overviewDate.value = ''
@@ -580,6 +588,8 @@ function openMeeting(meeting: ScheduleMeeting, dateOverride?: Date, selected: Se
 .agenda-note { display: block; margin-top: 3px; color: var(--schedule-muted); font-size: 11px; }
 .grade-overview .heading button { margin: 0; background: var(--schedule-course); color: inherit; }
 .grade-overview .heading button::after { border: 0; }
+.bus-entry button { margin: 0; color: var(--shell-accent); background: var(--shell-selection); }
+.bus-entry button::after { border: 0; }
 .overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 6px 0; }
 .overview-metric + .overview-metric { border-left: 1px solid var(--schedule-line); padding-left: 12px; }
 .overview-label { display: block; font-size: 12px; color: var(--schedule-muted); }

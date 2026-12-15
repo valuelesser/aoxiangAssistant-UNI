@@ -83,13 +83,16 @@ export function openPortalSchedule(): Promise<PortalScheduleResult | undefined> 
 // #ifdef APP-HARMONY
 import gradesSource from './portal-grades-page.js?raw'
 import balanceSource from './campus-balance-page.js?raw'
+import busSource from './portal-bus-page.js?raw'
 import { parseGradeSync } from './grades'
+import { parseBusSync } from './campus-bus'
 import { validBalance } from './campus-balances'
 import type { BalanceService } from './campus-balances'
 
-const balanceEntries = {
+const serviceEntries = {
   electricity: 'https://yktapp.nwpu.edu.cn/berserker-auth/cas/login/supwisdom?targetUrl=https%3A%2F%2Fyktapp.nwpu.edu.cn%2Fplat',
   network: 'https://zizhu.nwpu.edu.cn:8900/home',
+  bus: 'https://hq-bus.nwpu.edu.cn/h5/',
 }
 
 type HarmonyPortal = {
@@ -108,9 +111,9 @@ function harmonyPortal(): HarmonyPortal {
   return harmonyModule
 }
 
-async function runHarmonyPortal(script: string, accountMode: boolean, grades: boolean, balance?: BalanceService) {
+async function runHarmonyPortal(script: string, accountMode: boolean, grades: boolean, service?: keyof typeof serviceEntries) {
   const portal = harmonyPortal()
-  const failure = portal.openPortal(balance ? balanceEntries[balance] : portalEntry, script, accountMode, grades, balance || '')
+  const failure = portal.openPortal(service ? serviceEntries[service] : portalEntry, script, accountMode, grades, service || '')
   if (failure) throw new Error(failure)
   let json = ''
   for (;;) {
@@ -151,6 +154,13 @@ export async function openHarmonyBalance(service: BalanceService): Promise<numbe
   if (!payload) return
   if (payload.ok !== true || !validBalance(service, payload.value)) throw new Error('校方余额读取失败。')
   return payload.value
+}
+
+export async function openHarmonyBus() {
+  const payload = await runHarmonyPortal(busSource, false, false, 'bus')
+  if (!payload) return
+  if (payload.ok !== true) throw new Error('校车查询失败，已保留本地数据。')
+  return parseBusSync(payload)
 }
 
 export function clearHarmonyPortalSession(): void {

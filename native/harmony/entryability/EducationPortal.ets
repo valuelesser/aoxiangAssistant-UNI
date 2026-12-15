@@ -6,6 +6,7 @@ import { clearAccount } from './EducationVault';
 const ENTRY = 'https://jwxt.nwpu.edu.cn/student/sso-login';
 const ELECTRICITY = 'https://yktapp.nwpu.edu.cn/berserker-auth/cas/login/supwisdom?targetUrl=https%3A%2F%2Fyktapp.nwpu.edu.cn%2Fplat';
 const NETWORK = 'https://zizhu.nwpu.edu.cn:8900/home';
+const BUS = 'https://hq-bus.nwpu.edu.cn/h5/';
 const CHUNK_SIZE = 16000;
 
 let entryUrl = '';
@@ -16,19 +17,19 @@ let active = false;
 let requestId = 0;
 let entryMode = false;
 let gradeMode = false;
-let balanceService = '';
+let campusService = '';
 
 export function openPortal(url: string, script: string, accountMode: boolean = false, grades: boolean = false,
-  balance: string = ''): string {
+  service: string = ''): string {
   if (active || result) return '教务窗口正在使用中。';
   const context = getAbilityContext();
-  const expected = balance === 'electricity' ? ELECTRICITY : balance === 'network' ? NETWORK : ENTRY;
+  const expected = service === 'electricity' ? ELECTRICITY : service === 'network' ? NETWORK : service === 'bus' ? BUS : ENTRY;
   if (!context || url !== expected) return '无法打开校园服务窗口。';
   entryUrl = url;
   collectScript = script;
   entryMode = accountMode;
   gradeMode = grades;
-  balanceService = balance;
+  campusService = service;
   active = true;
   const id = ++requestId;
   hilog.info(0x0001, 'AoxiangPortal', 'Opening campus sign-in');
@@ -51,8 +52,8 @@ export function getPortalGradeMode(): boolean {
   return gradeMode;
 }
 
-export function getPortalBalanceService(): string {
-  return balanceService;
+export function getPortalCampusService(): string {
+  return campusService;
 }
 
 export function getPortalScript(): string {
@@ -70,7 +71,7 @@ export function finishPortal(id: number, message: string): void {
   collectScript = '';
   entryMode = false;
   gradeMode = false;
-  balanceService = '';
+  campusService = '';
   result = message;
   offset = 0;
   hilog.info(0x0001, 'AoxiangPortal', 'Portal closed with status %{public}s',
