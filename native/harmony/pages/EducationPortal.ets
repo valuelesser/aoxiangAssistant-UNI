@@ -15,6 +15,7 @@ const NETWORK_ORIGIN = /^https:\/\/zizhu\.nwpu\.edu\.cn:8900(?:[/?#]|$)/;
 const NETWORK_HOME = /^https:\/\/zizhu\.nwpu\.edu\.cn:8900\/home\/?(?:[?#]|$)/;
 const CARD_PAGE = /^https:\/\/yktapp\.nwpu\.edu\.cn(?::443)?\/(?:plat(?:[/?#]|$)|jfdt\/)/;
 const BUS_PAGE = /^https:\/\/hq-bus\.nwpu\.edu\.cn(?::443)?\/h5(?:[/?#]|$)/;
+const CAS_LOGIN = /^https:\/\/uis\.nwpu\.edu\.cn(?::443)?\/cas\/login(?:[/?#]|$)/;
 
 @Entry
 @Component
@@ -46,6 +47,7 @@ struct EducationPortal {
   @State maskedPhone: string = '';
   @State notice: string = '';
   @State knownAccount: string = '';
+  @State busAtCas: boolean = false;
 
   private abilityContext(): common.UIAbilityContext {
     return this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -62,13 +64,16 @@ struct EducationPortal {
         this.username = account.username;
       }
       if (!this.accountMode && account && usableToken(account.token)) {
-        if (this.campusService === 'bus') this.verifiedBusAccount = account.username;
+        if (this.campusService === 'bus') {
+          this.verifiedBusAccount = account.username;
+          hilog.info(0x0001, 'AoxiangPortal', 'Bus starting with saved unified token');
+        }
         this.entry = this.campusService === 'electricity'
           ? this.credentialEntry + '&idToken=' + encodeURIComponent(account.token)
           : educationSessionUrl(this.credentialEntry, account.token);
       } else if (this.campusService === 'bus') {
-        this.accountMode = true;
-        this.authMessage = '请验证翱翔门户账号，或通过校方网页登录校车系统。';
+        this.entry = educationSessionUrl(this.credentialEntry, '');
+        hilog.info(0x0001, 'AoxiangPortal', 'Bus trying existing browser SSO');
       } else if (!this.accountMode && account && !this.campusService) {
         this.accountMode = true;
         this.authMessage = '统一会话已过期，请重新验证账号，或使用校方网页登录。';
@@ -92,6 +97,7 @@ struct EducationPortal {
 
   private showWebLogin(url: string = ''): void {
     this.clearLoginFields();
+    this.busAtCas = false;
     this.entry = url || (this.campusService === 'bus' ? educationSessionUrl(this.credentialEntry, '') : this.credentialEntry);
     this.accountMode = false;
   }
@@ -113,6 +119,18 @@ struct EducationPortal {
   }
 
   private fallBackToWebLogin(): boolean {
+    if (this.campusService === 'bus') {
+      if (!this.entry.includes('&idToken=')) return false;
+      const ssoEntry = educationSessionUrl(this.credentialEntry, '');
+      try {
+        this.controller.loadUrl(ssoEntry);
+        this.entry = ssoEntry;
+        hilog.info(0x0001, 'AoxiangPortal', 'Bus retrying with browser SSO');
+        return true;
+      } catch {
+        return false;
+      }
+    }
     if (!this.entry.startsWith('https://uis.nwpu.edu.cn/cas/login?') &&
       !(this.campusService === 'electricity' && this.entry.includes('&idToken='))) return false;
     try {
@@ -272,6 +290,7 @@ struct EducationPortal {
         if (this.campusService === 'bus') {
           const reason = result.includes('"stage":"account"') ? 'account' : result.includes('"stage":"session"') ? 'session' : 'query';
           hilog.warn(0x0001, 'AoxiangPortal', 'Bus query failed at %{public}s', reason);
+          if (reason === 'session' && this.fallBackToWebLogin()) return;
         }
         this.close(result);
         return;
@@ -360,6 +379,13 @@ struct EducationPortal {
           : (this.collecting ? '正在读取课表与考试…' : '教务登录与课表同步'))
           .fontSize(18)
           .fontWeight(FontWeight.Medium)
+        if (this.campusService === 'bus' && this.busAtCas && !this.accountMode) {
+          Button('门户账号').fontSize(13).onClick(() => {
+            this.stopCollecting();
+            this.authMessage = '验证后可保存统一会话，供之后的校车查询使用。';
+            this.accountMode = true;
+          })
+        }
       }
       .width('100%')
       .padding(12)
@@ -407,8 +433,15 @@ struct EducationPortal {
         .mixedMode(MixedMode.None)
         .onLoadIntercept(event => event.data.isMainFrame() &&
           !(this.campusService === 'network' ? NETWORK_ORIGIN : CAMPUS_HTTPS).test(event.data.getRequestUrl()))
-        .onPageBegin(() => this.stopCollecting())
+        .onPageBegin(() => {
+          this.busAtCas = false;
+          this.stopCollecting();
+        })
         .onPageEnd(event => {
+          if (this.campusService === 'bus' && CAS_LOGIN.test(event.url)) {
+            this.busAtCas = true;
+            hilog.info(0x0001, 'AoxiangPortal', 'Bus reached university CAS page');
+          }
           void this.collect(event.url);
         })
         .onSslErrorEventReceive(event => event.handler.handleCancel())
@@ -420,7 +453,7 @@ struct EducationPortal {
         .onHttpErrorReceive(event => {
           const status = event.response.getResponseCode();
           if (event.request.isMainFrame() && (status === 401 || status === 403) &&
-            event.request.getRequestUrl().startsWith('https://uis.nwpu.edu.cn/cas/login?')) this.fallBackToWebLogin();
+            (this.campusService === 'bus' || CAS_LOGIN.test(event.request.getRequestUrl()))) this.fallBackToWebLogin();
         })
       }
     }
