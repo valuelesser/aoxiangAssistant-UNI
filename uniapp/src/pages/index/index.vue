@@ -78,6 +78,8 @@ import { harmonyCommand, openLink } from '../../services/platform.js'
 import { pendingReminders, reconcileReminders, reservationKey, reservationStatus } from '../../services/reminders.js'
 import { applyHarmonyBus, applyHarmonyTranscript, applyTranscript, applySchedule } from '../../services/syncDiff.js'
 import { applySyncIntervalSelection, syncIntervalOptions } from '../../services/syncInterval.js'
+import { checkProjectRelease } from '../../services/projectReleases.js'
+import { versionName } from '../../manifest.json'
 
 const scroll = ref(0)
 let position = 0
@@ -257,17 +259,34 @@ function scanImport() {
   if (nativeShell) return sendNative('scan')
   uni.scanCode({ onlyFromCamera: false, scanType: ['qrCode'], success: result => importData(result.result) })
 }
-function checkForUpdates() {
+let checkingForUpdates = false
+async function checkForUpdates() {
   if (nativeShell) return sendNative('updates')
-  uni.request({ url:'https://api.github.com/repos/valuelesser/aoxiangAssistant-UNI/releases/latest', header:{'Accept':'application/vnd.github+json'}, timeout:8000, success: response => {
-    const release=response.data
-    if(response.statusCode!==200||!release?.tag_name){uni.showToast({title:'检查失败',icon:'none'});return}
-    const latest=String(release.tag_name).replace(/^v/i,'')
-    const current='3.0.1'
-    const latestParts=latest.split('.').map(Number), currentParts=current.split('.').map(Number); let greater=false; for(let i=0;i<Math.max(latestParts.length,currentParts.length);i++){const a=latestParts[i]||0,b=currentParts[i]||0;if(a!==b){greater=a>b;break}}
-    if(greater)showGlassModal({title:`发现新版本 ${release.tag_name}`,content:String(release.body||'').slice(0,800),success:r=>{if(r.confirm){openLink(release.html_url)}}})
-    else uni.showToast({title:'已是最新版本',icon:'success'})
-  }, fail:()=>uni.showToast({title:'检查失败',icon:'none'}) })
+  if (checkingForUpdates) return
+  checkingForUpdates = true
+  try {
+    let includeAtomGit = false
+    // #ifdef APP-HARMONY
+    includeAtomGit = true
+    // #endif
+    const release = await checkProjectRelease(versionName, url => new Promise((resolve, reject) => {
+      uni.request({ url, header: { Accept: 'application/json' }, timeout: 8000, success: resolve, fail: reject })
+    }), includeAtomGit, Number(import.meta.env.VITE_HARMONY_NATIVE_VERSION) || 0)
+    if (!release) {
+      uni.showToast({ title: '已是最新版本', icon: 'success' })
+      return
+    }
+    showGlassModal({
+      title: `发现新版本 ${release.tag}`,
+      content: String(release.notes || '').slice(0, 800),
+      confirmText: '查看发行版',
+      success: ({ confirm }) => { if (confirm) openLink(release.url) },
+    })
+  } catch {
+    uni.showToast({ title: '检查失败', icon: 'none' })
+  } finally {
+    checkingForUpdates = false
+  }
 }
 function importData(text, done) {
   try {

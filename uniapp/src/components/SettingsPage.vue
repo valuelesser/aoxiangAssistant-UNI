@@ -66,8 +66,15 @@
     </GlassCard>
     <view class="section-line"><text class="section-title">关于</text></view>
     <GlassCard>
-      <SettingRow title="翱翔 · NPU" icon="翱" tone="blue"><text class="last-sync">v3.0.1</text></SettingRow>
-      <SettingRow title="项目仓库" icon="↗" tone="mint"><text class="control" @tap="openProject('github')">GitHub</text>　<text class="control" @tap="openProject('repository')">GitCode</text></SettingRow>
+      <SettingRow title="翱翔 · NPU" icon="翱" tone="blue"><text class="last-sync">v{{ versionName }}</text></SettingRow>
+      <SettingRow title="项目仓库" icon="↗" tone="mint">
+        <!-- #ifdef APP-HARMONY -->
+        <text class="control" @tap="openProject('atomgit')">AtomGit</text>　<text class="control" @tap="openProject('github')">GitHub</text>
+        <!-- #endif -->
+        <!-- #ifndef APP-HARMONY -->
+        <text class="control" @tap="openProject('github')">GitHub</text>　<text class="control" @tap="openProject('repository')">GitCode</text>
+        <!-- #endif -->
+      </SettingRow>
       <SettingRow title="用户群" icon="Q" tone="violet"><text class="control" @tap="copyGroup">450804497　复制</text></SettingRow>
       <SettingRow title="支持开发" icon="♡" tone="peach"><text class="control" @tap="support=!support">{{support?'收起':'赞赏码'}}</text></SettingRow>
       <image v-if="support" class="support" src="/static/support.png" mode="aspectFit"/>
@@ -78,6 +85,10 @@
 
 <script setup>
 import { openLink } from '../services/platform.js'
+import { versionName } from '../manifest.json'
+// #ifdef APP-HARMONY
+import { projectUrls } from '../services/projectReleases.js'
+// #endif
 import { computed, ref } from 'vue'
 import GlassCard from './GlassCard.vue'
 import PageHeading from './PageHeading.vue'
@@ -87,8 +98,13 @@ const props = defineProps({ state: { type: Object, required: true } })
 const emit = defineEmits(['preference', 'account', 'sync', 'interval', 'check-update', 'native', 'logout','allow-notifications'])
 const support=ref(false)
 function openProject(id){
+  // #ifdef APP-HARMONY
+  openLink(projectUrls[id])
+  // #endif
+  // #ifndef APP-HARMONY
   if(props.state.android)return emit('native',id)
   openLink(id==='github'?'https://github.com/Lorcas-Zephyr/aoxiang-assistant':'https://gitcode.com/lorcas/aoxiang-assistant')
+  // #endif
 }
 function copyGroup(){uni.setClipboardData({data:'450804497'})}
 const p = computed(() => props.state.preferences)

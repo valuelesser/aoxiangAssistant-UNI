@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [string] $NativeProject = 'dist/native-harmony-v3.0.1-1000022',
-    [int] $NativeVersion = 1000022,
+    [string] $NativeProject = 'dist/native-harmony-v3.0.1-1000023-release',
+    [int] $NativeVersion = 1000023,
     [int] $ResourceVersion = 301,
     [ValidateSet('debug', 'release')]
     [string] $BuildMode = 'debug'
@@ -24,7 +24,13 @@ try {
     if (Test-Path -LiteralPath $project) { throw '指定的 DevEco 工程目录已存在。请选择新的 dist 子目录以保留现有工程和签名配置。' }
 
     $uniapp = Join-Path $repo 'uniapp'
-    & npm.cmd --prefix $uniapp run build:harmony
+    $previousNativeVersion = $env:VITE_HARMONY_NATIVE_VERSION
+    try {
+        $env:VITE_HARMONY_NATIVE_VERSION = [string]$NativeVersion
+        & npm.cmd --prefix $uniapp run build:harmony
+    } finally {
+        $env:VITE_HARMONY_NATIVE_VERSION = $previousNativeVersion
+    }
     if ($LASTEXITCODE -ne 0) { throw 'uni-app 鸿蒙资源编译失败。' }
     & devecocli create --project-path $project --app-name AoxiangAssistant --bundle-name $bundleName --api-level 24
     if ($LASTEXITCODE -ne 0) { throw 'DevEco 工程创建失败。' }

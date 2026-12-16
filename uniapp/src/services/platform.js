@@ -1,5 +1,5 @@
 export function openLink(url) {
-  if (!/^https:\/\/(github\.com|gitcode\.com)\//i.test(url)) return
+  if (!/^https:\/\/(github\.com|gitcode\.com|atomgit\.com)\//i.test(url)) return
   // #ifdef APP-HARMONY
   harmonyCommand('open',url).catch(()=>uni.setClipboardData({data:url}))
   // #endif
