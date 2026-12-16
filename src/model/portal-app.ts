@@ -1,4 +1,3 @@
-import { strFromU8 } from 'fflate'
 import pageSource from './portal-schedule-page.js?raw'
 import { campusNavigation, isAuthenticatedPortalPage, PortalReply, portalEntry } from './portal-bridge'
 import { localDateText } from './agenda'
@@ -59,6 +58,7 @@ function portalFailure(stage: unknown): string {
 }
 
 // #ifdef APP-PLUS
+import { strFromU8 } from 'fflate'
 import { androidAccountEntry, androidInstallation } from './android-account'
 
 const androidTimetableUrl = 'https://jwxt.nwpu.edu.cn/student/for-std/course-table'

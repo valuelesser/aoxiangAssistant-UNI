@@ -28,6 +28,18 @@ npm run dev:h5
 
 运行 `npm test` 和 `npm run type-check` 检查业务逻辑与类型，运行 `npm run build:h5` 将 H5 产物输出到 `dist/build/h5`。
 
-共享页面和业务逻辑位于 `src/`，鸿蒙原生适配位于 `native/harmony/`。产品目标见 [RPD](RPD.md)，各端实现与验收记录见 [SPEC](SPEC.md)。
+现有 Android 和 H5 使用 `src/`。鸿蒙 v3.0.1 使用 [uniapp 工程](uniapp/README.md)，包含新版页面、ArkWeb 校园采集、提醒及桌面卡片。原鸿蒙适配代码保留在 `native/harmony/`。产品目标见 [RPD](RPD.md)，历史实现与验收记录见 [SPEC](SPEC.md)。
+
+## 鸿蒙本地打包
+
+安装 DevEco CLI 和 HarmonyOS API 24 SDK 后，在仓库根目录用 PowerShell 7 运行以下命令。
+
+```powershell
+npm ci --prefix uniapp
+npm test --prefix uniapp
+./scripts/build-harmony-preview.ps1 -BuildMode release
+```
+
+脚本在 `dist/` 下生成 DevEco 工程和未签名 HAP，包名为 `com.valuelesser.aoxiangassistant.uniapp`。重复构建时可用 `-NativeProject` 和 `-NativeVersion` 指定新的输出与版本号。覆盖安装需使用与设备上旧包相同的签名。
 
 Android 本地打包的宿主工程位于 `native/android/`，环境、签名和构建命令见 [Android 本地打包](native/android/README.md)。

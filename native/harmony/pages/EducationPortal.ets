@@ -24,6 +24,7 @@ struct EducationPortal {
   private entry: string = getPortalEntry();
   private requestId: number = getPortalRequestId();
   private readTimer: number = -1;
+  private windowTimer: number = -1;
   private generation: number = 0;
   private completed: boolean = false;
   private openedTargetPage: boolean = false;
@@ -52,6 +53,7 @@ struct EducationPortal {
   }
 
   async aboutToAppear(): Promise<void> {
+    this.windowTimer = setTimeout(() => this.close('error:校园服务等待超时，请重新打开同步。'), 180000);
     try {
       if (this.campusService === 'network') return;
       if (this.campusService === 'bus') {
@@ -210,6 +212,7 @@ struct EducationPortal {
   private close(message: string): void {
     if (this.completed) return;
     this.completed = true;
+    clearTimeout(this.windowTimer);
     this.clearLoginFields();
     this.stopCollecting();
     finishPortal(this.requestId, message);
@@ -355,6 +358,7 @@ struct EducationPortal {
   }
 
   aboutToDisappear(): void {
+    clearTimeout(this.windowTimer);
     this.clearLoginFields();
     this.stopCollecting();
     finishPortal(this.requestId, 'cancel');
