@@ -4,7 +4,7 @@
     <view v-for="item in services" :key="item.id" class="balance">
       <view class="balance-heading">
         <text>{{ item.name }}</text>
-        <!-- #ifdef APP-HARMONY -->
+        <!-- #ifdef APP-HARMONY || APP-PLUS -->
         <button size="mini" :disabled="Boolean(active) || props.disabled" @click="refresh(item.id)">
           {{ active === item.id ? '读取中…' : '查询' }}
         </button>
@@ -15,7 +15,7 @@
         <text class="balance-unit">{{ item.unit }}</text>
       </view>
       <text v-if="item.id === 'electricity' && isLow" class="balance-caption low">低于 {{ threshold }} 度</text>
-      <!-- #ifdef APP-HARMONY -->
+      <!-- #ifdef APP-HARMONY || APP-PLUS -->
       <text v-if="status[item.id]" class="balance-caption" role="status">{{ status[item.id] }}</text>
       <text v-else-if="recent(item.id)" class="balance-caption">同步于 {{ recent(item.id) }}</text>
       <!-- #endif -->
@@ -34,7 +34,7 @@
       <text v-if="thresholdError" class="balance-caption low" role="status">{{ thresholdError }}</text>
     </view>
     <!-- #ifdef H5 -->
-    <text v-if="!props.demo" class="balance-caption balance-note">联网查询请使用鸿蒙版。</text>
+    <text v-if="!props.demo" class="balance-caption balance-note">联网查询请使用安卓或鸿蒙版。</text>
     <!-- #endif -->
   </view>
 </template>
@@ -43,9 +43,9 @@
 import { computed, ref, watch } from 'vue'
 import { balanceServices, validBalance } from '../model/campus-balances'
 import type { BalanceService, BalanceSnapshot } from '../model/campus-balances'
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 import { electricitySettling, readBalance, readThreshold, saveBalance, saveThreshold } from '../model/campus-balances'
-import { openHarmonyBalance } from '../model/portal-app'
+import { openCampusBalance } from '../model/portal-app'
 // #endif
 
 const props = defineProps<{ pageActive: boolean; demo?: boolean; disabled?: boolean }>()
@@ -56,7 +56,7 @@ const threshold = ref(10)
 const draft = ref('')
 const editing = ref(false)
 const thresholdError = ref('')
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 const active = ref<BalanceService>()
 const status = ref<Partial<Record<BalanceService, string>>>({})
 watch(() => props.pageActive, value => {
@@ -80,7 +80,7 @@ async function refresh(service: BalanceService) {
   active.value = service
   emit('busy', true)
   try {
-    const value = await openHarmonyBalance(service)
+    const value = await openCampusBalance(service)
     if (value !== undefined) balances.value[service] = saveBalance(service, value)
   } catch (error) {
     status.value[service] = error instanceof Error ? error.message : '余额查询失败。'
@@ -121,7 +121,7 @@ function applyThreshold() {
     return
   }
   try {
-    // #ifdef APP-HARMONY
+    // #ifdef APP-HARMONY || APP-PLUS
     saveThreshold(value)
     // #endif
     threshold.value = value

@@ -9,10 +9,10 @@
         </view>
         <view class="actions">
           <!-- #ifdef APP-PLUS || APP-HARMONY -->
-          <button size="mini" :disabled="syncing" @click="syncPortal()">同步</button>
+          <button size="mini" :disabled="syncing" @click="syncPortal()">{{ syncing ? '同步中…' : '同步' }}</button>
           <!-- #endif -->
-          <!-- #ifdef APP-HARMONY -->
-          <button size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
+          <!-- #ifdef APP-HARMONY || APP-PLUS -->
+          <button v-if="campusAccountAvailable" size="mini" :disabled="syncing" @click="showPortalAccountMenu">账号</button>
           <!-- #endif -->
           <!-- #ifdef H5 -->
           <button size="mini" @click="chooseBackup">导入</button>
@@ -89,6 +89,9 @@
       </view>
       <text v-if="status" class="status" role="status">{{ status }}</text>
     </view>
+    <!-- #ifdef APP-PLUS -->
+    <AndroidPortalAccount v-if="androidAccountVisible" :saved-account="androidSavedAccount" @close="finishAndroidAccount" />
+    <!-- #endif -->
     <view v-if="overlap.length" class="scrim" @click="overlap = []">
       <view class="overlap-panel" @click.stop>
         <view class="heading">
@@ -120,9 +123,15 @@ import { showExamDetails } from '../../model/exam-ui'
 import { showManualEventDetails, showMeetingDetails } from '../../model/schedule-ui'
 // #ifdef APP-PLUS
 import { openPortalSchedule } from '../../model/portal-app'
+import { androidAccountStatus, clearAndroidAccount } from '../../model/android-account'
+import type { AndroidAccountStatus } from '../../model/android-account'
+import AndroidPortalAccount from '../../components/AndroidPortalAccount.vue'
 // #endif
 // #ifdef APP-HARMONY
 import { openHarmonyPortalSchedule, clearHarmonyPortalSession } from '../../model/portal-app'
+// #endif
+// #ifdef APP-HARMONY || APP-PLUS
+import { campusPagesAvailable } from '../../model/campus-platform'
 import { clearGradebook } from '../../model/grade-storage'
 import { clearBalances } from '../../model/campus-balances'
 import { clearBusSnapshot } from '../../model/campus-bus'
@@ -148,6 +157,13 @@ const status = ref('')
 const props = defineProps<{ active: boolean }>()
 const emit = defineEmits<{ manage: []; blocked: [value: boolean]; appearance: [dark: boolean, accent: string] }>()
 const syncing = ref(false)
+// #ifdef APP-HARMONY || APP-PLUS
+const campusAccountAvailable = campusPagesAvailable()
+// #endif
+// #ifdef APP-PLUS
+const androidAccountVisible = ref(false)
+const androidSavedAccount = ref<AndroidAccountStatus>()
+// #endif
 const today = ref(Date.parse(localDateText()))
 let swipeStart: { x: number; y: number } | undefined
 let swallowTap = false
@@ -172,7 +188,12 @@ const selectedDay = computed(() => monthCells.value.find(cell => cell.inMonth &&
   ?? monthCells.value.find(cell => cell.inMonth && cell.date.getTime() === today.value)
   ?? monthCells.value.find(cell => cell.inMonth))
 
-watch(syncing, value => emit('blocked', value), { flush: 'sync' })
+watch(() => {
+  // #ifdef APP-PLUS
+  if (androidAccountVisible.value) return true
+  // #endif
+  return syncing.value
+}, value => emit('blocked', value), { flush: 'sync' })
 watch(() => backup.value?.settings, value => {
   if (props.active) emit('appearance', Boolean(value?.darkMode), value?.themeColor ?? '')
 })
@@ -306,14 +327,24 @@ function offerImport(text: string) {
 }
 
 // #ifdef APP-PLUS || APP-HARMONY
-async function syncPortal(accountMode = false) {
+async function syncPortal(accountMode = false, webLogin = false) {
   if (syncing.value) return
+  // #ifdef APP-PLUS
+  if (plus.os.name === 'Android' && !webLogin) {
+    const account = androidAccountStatus()
+    if (accountMode || account && !account.active) {
+      androidSavedAccount.value = account
+      androidAccountVisible.value = true
+      return
+    }
+  }
+  // #endif
   syncing.value = true
   status.value = ''
   try {
     let fetched: PortalScheduleResult | undefined
     // #ifdef APP-PLUS
-    fetched = await openPortalSchedule()
+    fetched = await openPortalSchedule(webLogin)
     // #endif
     // #ifdef APP-HARMONY
     fetched = await openHarmonyPortalSchedule(accountMode)
@@ -340,16 +371,28 @@ async function syncPortal(accountMode = false) {
       } })
   } catch (error) {
     status.value = error instanceof Error ? error.message : '教务同步失败，本地课表未更新。'
+    // #ifdef APP-PLUS
+    if (plus.os.name === 'Android') uni.showModal({ title: '教务同步失败', content: status.value, showCancel: false })
+    // #endif
   } finally {
     syncing.value = false
   }
 }
 // #endif
 
-// #ifdef APP-HARMONY
+// #ifdef APP-PLUS
+function finishAndroidAccount(mode?: 'web' | 'verified', saved?: boolean) {
+  androidAccountVisible.value = false
+  if (mode === 'verified' && !saved) uni.showToast({ title: '本次会话可用，账号未能加密保存。', icon: 'none' })
+  if (mode) void syncPortal(false, mode === 'web')
+}
+// #endif
+
+// #ifdef APP-HARMONY || APP-PLUS
 defineExpose({ showPortalAccountMenu })
 
 function showPortalAccountMenu() {
+  if (syncing.value) return
   uni.showActionSheet({ itemList: ['登录翱翔门户', '退出并清除课表与考试'], success: response => {
     if (response.tapIndex === 0) void syncPortal(true)
     if (response.tapIndex === 1) forgetPortalSession()
@@ -358,12 +401,19 @@ function showPortalAccountMenu() {
 
 function forgetPortalSession() {
   uni.showModal({ title: '退出教务账号', content: '将清除登录信息、成绩、课表、学期、考试、校园余额及校车记录。手动事项和主题设置会保留。',
-    success: response => {
-      if (!response.confirm) return
+    success: async response => {
+      if (!response.confirm || syncing.value) return
+      syncing.value = true
       try {
+        // #ifdef APP-PLUS
+        await clearAndroidAccount()
+        // #endif
+        // #ifdef APP-HARMONY
         clearHarmonyPortalSession()
+        // #endif
       } catch (error) {
         status.value = error instanceof Error ? error.message : '教务登录状态清理失败，请重试。'
+        syncing.value = false
         return
       }
       try {
@@ -379,6 +429,8 @@ function forgetPortalSession() {
         status.value = '已退出教务账号并清除本地教务数据。'
       } catch {
         status.value = '已退出教务账号，课表和考试清理失败，请重试。'
+      } finally {
+        syncing.value = false
       }
     } })
 }

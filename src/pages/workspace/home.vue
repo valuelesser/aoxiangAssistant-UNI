@@ -9,12 +9,12 @@
         <button size="mini" class="small-action" @click="emit('navigate', 'index')">查看课表</button>
       </view>
 
-      <!-- #ifdef H5 || APP-HARMONY -->
-      <view class="section-header">
+      <!-- #ifdef H5 || APP-HARMONY || APP-PLUS -->
+      <view v-if="showCampusCards" class="section-header">
         <text class="section-label">数据概览</text>
         <button size="mini" class="small-action" :disabled="balanceBusy" @click="emit('navigate', 'grades')">成绩明细</button>
       </view>
-      <view class="inset-card overview">
+      <view v-if="showCampusCards" class="inset-card overview">
         <CampusBalances :page-active="active" :demo="demo" @busy="setBusy">
           <view class="grade-metric">
             <text class="metric-label">总 GPA</text>
@@ -46,12 +46,12 @@
         </button>
       </view>
 
-      <!-- #ifdef H5 || APP-HARMONY -->
-      <view class="section-header">
+      <!-- #ifdef H5 || APP-HARMONY || APP-PLUS -->
+      <view v-if="showCampusCards" class="section-header">
         <text class="section-label">校车出行</text>
         <button size="mini" class="small-action" :disabled="balanceBusy" @click="emit('navigate', 'bus')">班次与预约</button>
       </view>
-      <view class="inset-card">
+      <view v-if="showCampusCards" class="inset-card">
         <text v-if="!upcomingTrips.length" class="card-empty">暂无即将发车的班次</text>
         <view v-for="trip in upcomingTrips" :key="trip.id" class="preview-row">
           <text class="time">{{ trip.time }}</text>
@@ -95,7 +95,8 @@ import { showManualEventDetails, showMeetingDetails } from '../../model/schedule
 import { eventsOn, localDateText } from '../../model/agenda'
 import type { ManualEvent } from '../../model/agenda'
 import { loadAgenda } from '../../model/agenda-storage'
-// #ifdef H5 || APP-HARMONY
+// #ifdef H5 || APP-HARMONY || APP-PLUS
+import { campusPagesAvailable } from '../../model/campus-platform'
 import CampusBalances from '../../components/CampusBalances.vue'
 import { bestGrades, formatGradeMetric, weightedScore } from '../../model/grades'
 import type { Gradebook } from '../../model/grades'
@@ -105,7 +106,7 @@ import type { BusSnapshot } from '../../model/campus-bus'
 import { exampleGradebook } from '../../model/grades-example'
 import { exampleBusSnapshot } from '../../model/campus-bus-example'
 // #endif
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 import { loadGradebook } from '../../model/grade-storage'
 import { loadBusSnapshot } from '../../model/campus-bus'
 // #endif
@@ -146,7 +147,8 @@ const entries = computed(() => {
   return [...classes, ...todayExams].sort((a, b) => a.time.localeCompare(b.time))
 })
 
-// #ifdef H5 || APP-HARMONY
+// #ifdef H5 || APP-HARMONY || APP-PLUS
+const showCampusCards = campusPagesAvailable()
 const balanceBusy = ref(false)
 const book = ref<Gradebook>()
 const buses = ref<BusSnapshot>()
@@ -180,14 +182,14 @@ watch(() => [props.active, props.demo] as const, ([active, demo]) => {
   } catch {
     status.value = '部分本地数据读取失败。'
   }
-  // #ifdef H5 || APP-HARMONY
+  // #ifdef H5 || APP-HARMONY || APP-PLUS
   campusNow.value = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 16)
   // #endif
   // #ifdef H5
   book.value = demo ? exampleGradebook : undefined
   buses.value = demo ? exampleBusSnapshot() : undefined
   // #endif
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-PLUS
   try { book.value = loadGradebook() } catch { book.value = undefined }
   try { buses.value = loadBusSnapshot() } catch { buses.value = undefined }
   // #endif

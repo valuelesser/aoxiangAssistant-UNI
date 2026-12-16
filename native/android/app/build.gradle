@@ -1,0 +1,140 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+def localConfig = new Properties()
+def localConfigFile = rootProject.file('android-packaging.properties')
+if (localConfigFile.isFile()) {
+    localConfigFile.withReader('UTF-8') { localConfig.load(it) }
+}
+def configuredSdk = localConfig.getProperty('dcloud.sdk') ?: System.getenv('DCLOUD_ANDROID_SDK')
+def sdkHome = configuredSdk ? rootProject.file(configuredSdk) : new File(
+    System.getenv('LOCALAPPDATA') ?: System.getProperty('user.home'),
+    'DCloud/AndroidOfflineSDK/5.39.82703/Android-SDK@5.39.82703_20261209'
+)
+def sdkAssets = new File(sdkHome, 'HBuilder-Integrate-AS/simpleDemo/src/main/assets/data')
+def runtimeLibraries = [
+    'lib.5plus.base-release.aar', 'uniapp-v8-release.aar', 'android-gif-drawable-1.2.29.aar',
+    'breakpad-build-release.aar', 'oaid_sdk_1.0.25.aar'
+].collect { new File(sdkHome, "SDK/libs/${it}") }
+
+def configuredResources = localConfig.getProperty('uni.resources')
+def resourceDirectories = configuredResources ? [rootProject.file(configuredResources)] : [
+    rootProject.file('../../dist/resources'), rootProject.file('../../unpackage/resources')
+].collectMany { directory ->
+    (directory.listFiles() ?: []).collect { new File(it, 'www') }
+}.findAll { new File(it, 'manifest.json').isFile() }
+def resourcesDir = resourceDirectories.size() == 1 ? resourceDirectories.first() : null
+def resourceManifest = resourcesDir ? new File(resourcesDir, 'manifest.json') : null
+def appResources = resourceManifest?.isFile() ? new JsonSlurper().parse(resourceManifest) : [:]
+def appId = appResources.id ?: ''
+def appKey = localConfig.getProperty('dcloud.appKey', '').trim()
+def signingFields = ['signing.storeFile', 'signing.storePassword', 'signing.keyAlias', 'signing.keyPassword']
+def customSigning = signingFields.every { localConfig.getProperty(it) }
+
+android {
+    namespace 'com.valuelesser.aoxiangassistant.uniapp'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'com.valuelesser.aoxiangassistant.uniapp.android'
+        minSdk 26
+        targetSdk 35
+        versionCode appResources.version?.code?.toString()?.toInteger() ?: 1
+        versionName appResources.version?.name ?: '1.0.0'
+        manifestPlaceholders = [dcloudAppKey: appKey]
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+    }
+
+    if (customSigning) {
+        signingConfigs {
+            local {
+                storeFile rootProject.file(localConfig.getProperty('signing.storeFile'))
+                storePassword localConfig.getProperty('signing.storePassword')
+                keyAlias localConfig.getProperty('signing.keyAlias')
+                keyPassword localConfig.getProperty('signing.keyPassword')
+            }
+        }
+        buildTypes {
+            debug { signingConfig signingConfigs.local }
+            release { signingConfig signingConfigs.local }
+        }
+    }
+
+    packaging { jniLibs { useLegacyPackaging = true } }
+    androidResources {
+        additionalParameters += ['--auto-add-overlay']
+        ignoreAssetsPattern '!.svn:!.git:.*:!CVS:!thumbs.db:!picasa.ini:!*.scc:*~'
+    }
+}
+
+def checkPackaging = tasks.register('checkOfflinePackaging') {
+    doLast {
+        if (runtimeLibraries.any { !it.isFile() } || !new File(sdkAssets, 'dcloud_properties.xml').isFile()) {
+            throw new GradleException("DCloud Android SDK 5.39.82703 not found at ${sdkHome}. Set dcloud.sdk in android-packaging.properties.")
+        }
+        if (!(appId ==~ /__UNI__[A-Za-z0-9]+/) || !new File(resourcesDir, 'app-service.js').isFile()) {
+            throw new GradleException('Export one app with a registered DCloud AppID in HBuilderX, or set uni.resources to its www directory.')
+        }
+        def compilerVersion = appResources.plus?.get('uni-app')?.compilerVersion
+        if (compilerVersion != '5.39') {
+            throw new GradleException("Expected uni-app compiler 5.39 for this SDK, found ${compilerVersion}.")
+        }
+        if (!appKey) {
+            throw new GradleException('Set dcloud.appKey in android-packaging.properties for this AppID, package name and signing certificate.')
+        }
+        if (!customSigning && signingFields.any { localConfig.containsKey(it) }) {
+            throw new GradleException('Set all four signing fields together, or omit them to use the Android debug certificate.')
+        }
+    }
+}
+
+def generatedAssets = layout.buildDirectory.dir('generated/dcloud/assets')
+def prepareAssets = tasks.register('prepareUniAssets', Sync) {
+    dependsOn checkPackaging
+    into generatedAssets
+    from(sdkAssets) {
+        into 'data'
+        exclude 'dcloud_control.xml', '.DS_Store'
+    }
+    if (resourcesDir) {
+        from(resourcesDir) { into "apps/${appId}/www" }
+    }
+    doLast {
+        new File(destinationDir, 'data/dcloud_control.xml').setText(
+            "<hbuilder><apps><app appid=\"${appId}\" appver=\"\"/></apps></hbuilder>\n", 'UTF-8'
+        )
+    }
+}
+
+android.sourceSets.main.assets.srcDir(generatedAssets)
+tasks.named('preBuild').configure { dependsOn prepareAssets }
+def releaseSigningCheck = tasks.register('checkReleaseSigning') {
+    doLast {
+        if (!customSigning) {
+            throw new GradleException('Configure a signing certificate in android-packaging.properties before building a release APK.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn releaseSigningCheck }
+
+dependencies {
+    implementation files(runtimeLibraries)
+    implementation 'androidx.appcompat:appcompat:1.1.0'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.0.0'
+    implementation 'androidx.core:core:1.6.0'
+    implementation 'androidx.fragment:fragment:1.1.0'
+    implementation 'androidx.recyclerview:recyclerview:1.1.0'
+    implementation 'androidx.webkit:webkit:1.5.0'
+    implementation 'com.alibaba:fastjson:1.2.83'
+    implementation 'com.facebook.fresco:fresco:3.4.0'
+    implementation 'com.facebook.fresco:middleware:3.4.0'
+    implementation 'com.facebook.fresco:animated-gif:3.4.0'
+    implementation 'com.facebook.fresco:webpsupport:3.4.0'
+    implementation 'com.facebook.fresco:animated-webp:3.4.0'
+    implementation 'com.github.bumptech.glide:glide:4.9.0'
+    implementation 'net.lingala.zip4j:zip4j:2.11.5'
+}

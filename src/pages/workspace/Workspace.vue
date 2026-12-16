@@ -4,7 +4,7 @@
       @navigate="select" @blocked="blocked.home = $event" />
     <Timetable v-if="visited.has('index')" v-show="current === 'index'" ref="timetable" :active="active('index')"
       @manage="select('manage')" @blocked="blocked.index = $event" @appearance="setAppearance" />
-    <!-- #ifdef H5 || APP-HARMONY -->
+    <!-- #ifdef H5 || APP-HARMONY || APP-PLUS -->
     <Grades v-if="visited.has('grades')" v-show="current === 'grades'" :active="active('grades')" :demo="demo"
       @blocked="blocked.grades = $event" />
     <!-- #endif -->
@@ -12,7 +12,7 @@
       @blocked="blocked.agenda = $event" />
     <Manage v-if="visited.has('manage')" v-show="current === 'manage'" :active="active('manage')"
       @blocked="blocked.manage = $event" @navigate="select" />
-    <!-- #ifdef H5 || APP-HARMONY -->
+    <!-- #ifdef H5 || APP-HARMONY || APP-PLUS -->
     <Bus v-if="visited.has('bus')" v-show="current === 'bus'" :active="active('bus')" :demo="demo"
       @blocked="blocked.bus = $event" @back="select('home')" />
     <!-- #endif -->
@@ -24,8 +24,12 @@
 
 <script setup lang="ts">
 import { nextTick, reactive, ref } from 'vue'
+// #ifdef APP-PLUS
+import { watch } from 'vue'
+// #endif
 import DockBar from '../../components/DockBar.vue'
 import type { DockPage } from '../../model/dock'
+import { campusPagesAvailable } from '../../model/campus-platform'
 import { loadSchedule } from '../../model/schedule-storage'
 import Timetable from './index.vue'
 import Home from './home.vue'
@@ -33,7 +37,7 @@ import Agenda from './agenda.vue'
 import Manage from './manage.vue'
 import Settings from './settings.vue'
 import { readStartupPage } from '../../model/preferences'
-// #ifdef H5 || APP-HARMONY
+// #ifdef H5 || APP-HARMONY || APP-PLUS
 import Grades from './grades.vue'
 import Bus from './bus.vue'
 // #endif
@@ -49,6 +53,14 @@ try {
   const settings = loadSchedule()?.settings
   setAppearance(settings?.darkMode ?? false, settings?.themeColor ?? '')
 } catch { /* The active page displays its storage error. */ }
+
+// #ifdef APP-PLUS
+watch([() => props.visible, dark], ([visible, darkMode]) => {
+  if (visible && typeof plus !== 'undefined' && plus.os.name === 'Android') {
+    plus.navigator.setStatusBarStyle(darkMode ? 'light' : 'dark')
+  }
+}, { immediate: true })
+// #endif
 
 function active(page: DockPage) {
   return props.visible && current.value === page
@@ -69,8 +81,8 @@ function select(page: DockPage) {
 async function openAccount() {
   select('index')
   await nextTick()
-  // #ifdef APP-HARMONY
-  if (current.value === 'index') timetable.value?.showPortalAccountMenu()
+  // #ifdef APP-HARMONY || APP-PLUS
+  if (current.value === 'index' && campusPagesAvailable()) timetable.value?.showPortalAccountMenu()
   // #endif
 }
 </script>

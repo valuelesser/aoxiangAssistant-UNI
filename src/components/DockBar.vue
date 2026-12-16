@@ -14,13 +14,15 @@
 <script setup lang="ts">
 import type { DockPage } from '../model/dock'
 
+import { campusPagesAvailable } from '../model/campus-platform'
+
 const props = defineProps<{ current: DockPage }>()
 const emit = defineEmits<{ select: [page: DockPage] }>()
 const items: Array<{ page: DockPage; label: string }> = [
   { page: 'home', label: '首页' },
   { page: 'index', label: '课表' },
-  // #ifdef H5 || APP-HARMONY
-  { page: 'grades', label: '成绩' },
+  // #ifdef H5 || APP-HARMONY || APP-PLUS
+  ...(campusPagesAvailable() ? [{ page: 'grades' as const, label: '成绩' }] : []),
   // #endif
   { page: 'agenda', label: '事项' },
   { page: 'manage', label: '管理' },

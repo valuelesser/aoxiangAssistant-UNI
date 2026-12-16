@@ -13,6 +13,7 @@ $outputRoot = Join-Path $repo 'dist'
 $bundleName = 'com.valuelesser.aoxiangassistant.uniapp'
 $runtimeVersion = '5.38.2026112501'
 $appLabel = if ($BuildMode -eq 'release') { '翱翔助手' } else { '翱翔助手内测' }
+$icon = Join-Path $repo 'src/static/logo.png'
 
 Push-Location -LiteralPath $repo
 try {
@@ -50,7 +51,10 @@ try {
     $app = Get-Content -LiteralPath $appFile -Raw | ConvertFrom-Json -AsHashtable
     $app.app.versionCode = $NativeVersion
     $app.app.versionName = $manifest.version.name
+    $app.app.icon = '$media:app_icon'
     $app | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $appFile -Encoding utf8
+    Copy-Item -LiteralPath $icon -Destination (Join-Path $project 'AppScope/resources/base/media/app_icon.png')
+    Copy-Item -LiteralPath $icon -Destination (Join-Path $project 'entry/src/main/resources/base/media/app_icon.png')
 
     $entryFile = Join-Path $project 'entry/src/main/ets/entryability/EntryAbility.ets'
     $nativeSources = Join-Path $repo 'native/harmony'
@@ -74,6 +78,7 @@ export default class EntryAbility extends UniEntryAbility {
 
     $abilityFile = Join-Path $project 'entry/src/main/module.json5'
     $moduleText = Get-Content -LiteralPath $abilityFile -Raw
+    $moduleText = $moduleText.Replace('"icon": "$media:layered_image"', '"icon": "$media:app_icon"')
     $moduleText = $moduleText.Replace('"installationFree": false,', '"installationFree": false,' +
         [Environment]::NewLine + '    "requestPermissions": [{"name": "ohos.permission.INTERNET"}],')
     $moduleText = $moduleText.Replace('"abilities": [', @'
@@ -117,6 +122,11 @@ export default class EntryAbility extends UniEntryAbility {
     if ($packedModule.app.bundleName -ne $bundleName -or $packedModule.app.versionCode -ne $NativeVersion -or
         $packedModule.app.versionName -ne $manifest.version.name) {
         throw 'HAP 的应用标识或版本与构建参数不符。'
+    }
+    $entryAbility = $packedModule.module.abilities | Where-Object name -eq 'EntryAbility'
+    if ($packedModule.app.icon -ne '$media:app_icon' -or $entryAbility.icon -ne '$media:app_icon' -or
+        $packedModule.app.iconId -le 0 -or $entryAbility.iconId -le 0) {
+        throw 'HAP 的启动器图标与项目资源不符。'
     }
     $portalAbility = $packedModule.module.abilities | Where-Object name -eq 'PortalAbility'
     if (-not $portalAbility -or $portalAbility.exported -ne $false) { throw 'HAP 缺少应用内部教务登录能力。' }

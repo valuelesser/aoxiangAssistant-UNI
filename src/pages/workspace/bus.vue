@@ -7,12 +7,12 @@
           <text class="page-title">校车</text>
           <text class="page-caption">通勤班次与预约记录</text>
         </view>
-        <!-- #ifdef APP-HARMONY -->
-        <button size="mini" :disabled="syncing" @click="refresh()">查询校车</button>
+        <!-- #ifdef APP-HARMONY || APP-PLUS -->
+        <button size="mini" :disabled="syncing" @click="refresh()">{{ syncing ? '查询中…' : '查询校车' }}</button>
         <!-- #endif -->
       </view>
       <!-- #ifdef H5 -->
-      <text class="page-caption">{{ demo ? '示例数据' : '联网查询请使用鸿蒙版。' }}</text>
+      <text class="page-caption">{{ demo ? '示例数据' : '联网查询请使用安卓或鸿蒙版。' }}</text>
       <!-- #endif -->
       <text v-if="status" class="page-caption" role="status">{{ status }}</text>
       <view class="section-header"><text class="section-label">校车班次</text></view>
@@ -49,9 +49,9 @@ import { exampleBusSnapshot } from '../../model/campus-bus-example'
 // #endif
 import { loadSchedule } from '../../model/schedule-storage'
 import type { BusSnapshot } from '../../model/campus-bus'
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 import { clearBusSnapshot, loadBusSnapshot, mergeBusSync, saveBusSnapshot } from '../../model/campus-bus'
-import { openHarmonyBus } from '../../model/portal-app'
+import { openCampusBus } from '../../model/portal-app'
 // #endif
 
 const props = defineProps<{ active: boolean; demo: boolean }>()
@@ -79,19 +79,19 @@ watch(() => [props.active, props.demo] as const, ([active, demo]) => {
   // #ifdef H5
   snapshot.value = demo ? exampleBusSnapshot() : undefined
   // #endif
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-PLUS
   snapshot.value = loadBusSnapshot()
   // #endif
 }, { immediate: true })
 
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 async function refresh() {
   if (syncing.value) return
   syncing.value = true
   status.value = ''
   emit('blocked', true)
   try {
-    const incoming = await openHarmonyBus()
+    const incoming = await openCampusBus()
     if (!incoming) return
     const previous = snapshot.value
     if (previous && previous.owner !== incoming.owner) {

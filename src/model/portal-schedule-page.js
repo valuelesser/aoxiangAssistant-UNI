@@ -1,7 +1,8 @@
 /* Executed inside the authenticated JWXT WebView. The app supplies a one-use reply URL. */
-async function collectTimetable(replyUrl, today) {
+async function collectTimetable(replyUrl, today, reportProgress) {
   if (location.origin !== 'https://jwxt.nwpu.edu.cn' || !location.pathname.startsWith('/student/')) return
   const coursePath = '/student/for-std/course-table'
+  const onCoursePage = location.pathname.replace(/\/$/, '') === coursePath
   let stage = 'course-page'
 
   function deliver(result) {
@@ -44,7 +45,7 @@ async function collectTimetable(replyUrl, today) {
 
   function parseSemesters(html) {
     const live = window.semesters
-    if (location.pathname === coursePath && Array.isArray(live) && live.length) return live
+    if (onCoursePage && Array.isArray(live) && live.length) return live
     const embedded = html.match(/(?:var|const|let)\s+semesters\s*=\s*JSON\.parse\(\s*(['"])((?:\\[\s\S]|(?!\1)[^\\])*)\1\s*\)/)
     if (embedded) {
       const literal = embedded[1] === '"' ? `"${embedded[2]}"`
@@ -77,7 +78,7 @@ async function collectTimetable(replyUrl, today) {
   }
 
   function renderedActivities(semester) {
-    if (location.pathname !== coursePath) return null
+    if (!onCoursePage) return null
     const control = document.querySelector('#allSemesters')
     const selected = control?.selectize?.items?.[0] || control?.value
     if (String(selected) !== String(semester.id)) return null
@@ -167,9 +168,10 @@ async function collectTimetable(replyUrl, today) {
   }
 
   try {
-    const html = location.pathname === coursePath && document.documentElement?.outerHTML
+    const html = onCoursePage && document.documentElement?.outerHTML
       ? document.documentElement.outerHTML : await request(coursePath)
     stage = 'semester'
+    reportProgress?.(stage)
     const semesters = parseSemesters(html)
       .filter(value => value?.id && /^\d{4}-\d{2}-\d{2}$/.test(value.startDate ?? ''))
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
@@ -179,11 +181,12 @@ async function collectTimetable(replyUrl, today) {
     if (chosen < 0) chosen = semesters.length - 1
 
     stage = 'student'
+    reportProgress?.(stage)
     const hidden = html.match(/id=["']studentId["'][^>]*value=["']([^"']+)["']/i)
       || html.match(/value=["']([^"']+)["'][^>]*id=["']studentId["']/i)
     const variable = html.match(/(?:var|const|let)\s+studentId\s*=\s*["']?([^;"'\s]+)["']?\s*;/)
     let student = hidden?.[1] || variable?.[1] || studentFromPage()
-    if (!student && location.pathname === coursePath) student = await waitForStudent()
+    if (!student && onCoursePage) student = await waitForStudent()
     if (!student) {
       try {
         student = (await request('/student/for-std/student-portrait/getStdInfo', true))?.student?.id
@@ -194,6 +197,7 @@ async function collectTimetable(replyUrl, today) {
 
     let semester
     let rows
+    reportProgress?.('timetable')
     for (;;) {
       stage = 'timetable'
       if (chosen >= semesters.length) throw new Error('No semester')
@@ -231,6 +235,7 @@ async function collectTimetable(replyUrl, today) {
     }))
     let examRows = null
     if (student) {
+      reportProgress?.('exams')
       try {
         examRows = examRowsFrom(await request(`/student/for-std/exam-arrange/info/${encodeURIComponent(student)}`))
       } catch { /* A failed exam request leaves the previous exam cache in place. */ }

@@ -1,0 +1,9 @@
+# Use forward slashes in Windows paths.
+# dcloud.sdk=C:/path/to/Android-SDK@5.39.82703_20261209
+# uni.resources=../../dist/resources/__UNI__YOURAPP/www
+dcloud.appKey=
+# Complete all four fields to use this certificate for both debug and release.
+# signing.storeFile=C:/path/to/aoxiang.jks
+# signing.storePassword=
+# signing.keyAlias=
+# signing.keyPassword=

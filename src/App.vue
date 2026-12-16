@@ -30,4 +30,6 @@ onHide(() => {
   reminderTimer = undefined
 })
 </script>
-<style src="./app-shell.css"></style>
+<style>
+@import './app-shell.css';
+</style>

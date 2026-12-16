@@ -1,4 +1,5 @@
-export const campusNavigation = '^https://(?:[a-z0-9-]+\\.)*nwpu\\.edu\\.cn(?::443)?(?:[/?#]|$)'
+// The Android WebView SDK matches the entire URL against this pattern.
+export const campusNavigation = '^https://(?:[a-z0-9-]+\\.)*nwpu\\.edu\\.cn(?::443)?(?:[/?#].*)?$'
 export const portalEntry = 'https://jwxt.nwpu.edu.cn/student/sso-login'
 
 export function isAuthenticatedPortalPage(url: string): boolean {

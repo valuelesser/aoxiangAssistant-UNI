@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { campusNavigation, isAuthenticatedPortalPage, PortalReply } from '../src/model/portal-bridge.ts'
+import ts from 'typescript'
+import { strFromU8 } from 'fflate'
+import { campusNavigation, isAuthenticatedPortalPage, PortalReply, portalEntry } from '../src/model/portal-bridge.ts'
 import { mergePortalSchedule, parsePortalSchedule } from '../src/model/portal-schedule.ts'
 import { emptySchedule } from '../src/model/schedule.ts'
 
@@ -38,8 +40,11 @@ test('sync changes only the source courses of the selected semester, including a
 })
 
 test('requires a trusted auth origin and the complete ordered reply for this sync', () => {
-  const allowed = new RegExp(campusNavigation)
-  assert.ok(allowed.test('https://uis.nwpu.edu.cn/login'))
+  const allowed = new RegExp(`^(?:${campusNavigation})$`)
+  assert.ok(allowed.test(portalEntry))
+  assert.ok(allowed.test('https://uis.nwpu.edu.cn/login?service=https%3A%2F%2Fjwxt.nwpu.edu.cn%2Fstudent%2Fhome'))
+  assert.ok(allowed.test('https://jwxt.nwpu.edu.cn:443/student/home'))
+  assert.ok(!allowed.test('about:blank'))
   assert.ok(!allowed.test('https://jwxt.nwpu.edu.cn.example.com/student/'))
   assert.ok(!allowed.test('https://jwxt.nwpu.edu.cn@somewhere.example/student/'))
   assert.ok(!isAuthenticatedPortalPage('https://jwxt.nwpu.edu.cn/student/sso-login?redirect=1'))
@@ -111,6 +116,115 @@ test('reads the authenticated course-table and print-data pages in the WebView f
   await runInNewContext(`(${source})(null, '2026-12-15')`, untrusted)
   assert.equal(calls.length, 0)
   assert.equal(untrusted.window.__aoxiangPortalResult, undefined)
+})
+
+test('Android waits for the live timetable after SSO before collecting the student-specific schedule', async () => {
+  const appSource = await readFile(new URL('../src/model/portal-app.ts', import.meta.url), 'utf8')
+  const pageSource = await readFile(new URL('../src/model/portal-schedule-page.js', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(appSource.split('// #ifdef APP-HARMONY')[0], {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  })
+  const coursePath = '/student/for-std/course-table'
+  const origin = 'https://jwxt.nwpu.edu.cn'
+  const printPath = `${coursePath}/semester/40/print-data/runtime-student`
+  const listeners = new Map()
+  const navigations = []
+  const requests = []
+  const titles = []
+  const rows = Array.from({ length: 180 }, (_, index) => ({ ...activity, courseCode: `M${index}` }))
+  let resultReads = 0
+  let resourceReads = 0
+  let currentUrl = ''
+  let windowStyles
+  const webview = {
+    addEventListener: (name, callback) => listeners.set(name, callback),
+    overrideUrlLoading() {},
+    getURL: () => currentUrl,
+    loadURL: url => navigations.push(url),
+    nativeInstanceObject: () => 'android-webview',
+    setStyle: style => titles.push(style.titleNView.titleText),
+    show() {},
+    close: () => listeners.get('close')(),
+  }
+  const page = {
+    location: { origin, get pathname() { return new URL(currentUrl).pathname },
+      get href() { return currentUrl }, set href(_url) { assert.fail('Android should read without a URL navigation') } },
+    window: { semesters: [semester] },
+    document: { documentElement: { outerHTML: '<html></html>' }, querySelector: () => null },
+    performance: { getEntriesByType: () => ++resourceReads === 1 ? [] : [{ name: origin + printPath }] },
+    AbortController, TextEncoder, btoa, setTimeout, clearTimeout,
+    fetch: async path => {
+      requests.push(path)
+      if (path === '/student/ws/semester/get/40') return { ok: true, json: async () => semester }
+      await new Promise(resolve => setTimeout(resolve, 50))
+      if (path === printPath) return { ok: true, json: async () => ({ activities: rows }) }
+      return { ok: false, status: 500 }
+    },
+  }
+  const modules = {
+    fflate: { strFromU8 },
+    './portal-schedule-page.js?raw': pageSource,
+    './portal-grades-page.js?raw': '',
+    './campus-balance-page.js?raw': '',
+    './portal-bus-page.js?raw': '',
+    './grades': {},
+    './campus-bus': {},
+    './campus-balances': {},
+    './android-account': { androidAccountEntry: () => '' },
+    './portal-bridge': { campusNavigation, isAuthenticatedPortalPage, PortalReply, portalEntry },
+    './agenda': { localDateText: () => '2026-12-15' },
+    './portal-schedule': { parsePortalSchedule },
+  }
+  const exports = {}
+  runInNewContext(outputText, {
+    exports, require: name => modules[name],
+    plus: { os: { name: 'Android' }, webview: { create: (_url, _name, styles) => {
+      windowStyles = styles
+      return webview
+    } },
+      navigator: { getStatusBarStyle: () => 'dark', setStatusBarStyle() {} },
+      android: {
+        implements: (_type, methods) => methods,
+        invoke(className, method, native, script, callback) {
+          assert.equal(className, 'com.valuelesser.aoxiangassistant.uniapp.PortalWebView')
+          if (method === 'saveSession') return true
+          assert.equal(method, 'evaluate')
+          assert.equal(native, 'android-webview')
+          queueMicrotask(() => {
+            const snapshot = runInNewContext(script, page)
+            assert.ok(!snapshot.includes('runtime-student'))
+            if (JSON.parse(snapshot)?.length) resultReads++
+            callback.onReceiveValue(JSON.stringify(snapshot))
+          })
+          return true
+        },
+      },
+    },
+    setTimeout: (callback, delay) => setTimeout(callback, delay === 350 ? 10 : Math.min(delay, 2000)), clearTimeout,
+  })
+  const finishLoad = url => {
+    currentUrl = url
+    listeners.get('loaded')()
+  }
+  const result = exports.openPortalSchedule()
+  finishLoad('https://uis.nwpu.edu.cn/login')
+  finishLoad(`${origin}/student/home`)
+  assert.deepEqual(navigations, [portalEntry, origin + coursePath])
+  assert.deepEqual(requests, [])
+  await Promise.resolve()
+  currentUrl = `${origin}${coursePath}/?view=week`
+  const schedule = await result
+  assert.deepEqual(requests, ['/student/ws/semester/get/40', printPath, '/student/for-std/exam-arrange/info/runtime-student'])
+  assert.deepEqual(titles, ['已登录，正在打开课表', '正在识别学生信息', '正在读取教务课表', '正在读取考试安排'])
+  assert.ok(resultReads > 1)
+  assert.equal(schedule.courses.length, rows.length)
+  assert.equal(schedule.courses[0].name, '高等数学')
+
+  const cancelled = exports.openPortalSchedule()
+  assert.equal(windowStyles.backButtonAutoControl, 'close')
+  assert.equal(windowStyles.titleNView.buttons[0].text, '返回课表')
+  windowStyles.titleNView.buttons[0].onclick()
+  assert.equal(await cancelled, undefined)
 })
 
 test('uses the live selected timetable after print-data returns 500 and rejects a different term', async () => {

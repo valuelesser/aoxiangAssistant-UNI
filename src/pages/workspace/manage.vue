@@ -8,9 +8,9 @@
       <text v-if="status" class="feedback" role="status">{{ status }}</text>
 
       <template v-if="!semesterDraft && !courseDraft">
-        <!-- #ifdef H5 || APP-HARMONY -->
-        <view class="section-header"><text class="section-label">校园网费</text></view>
-        <view class="inset-card">
+        <!-- #ifdef H5 || APP-HARMONY || APP-PLUS -->
+        <view v-if="canQueryCampus" class="section-header"><text class="section-label">校园网费</text></view>
+        <view v-if="canQueryCampus" class="inset-card">
           <button class="navigation-row" @click="emit('navigate', 'home')"><text>查看校园余额</text><text aria-hidden="true">›</text></button>
         </view>
         <!-- #endif -->
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+import { campusPagesAvailable } from '../../model/campus-platform'
 import { computed, ref, watch } from 'vue'
 import type { DockPage } from '../../model/dock'
 import { deleteSemester, emptySchedule, saveSemester, validateSlot } from '../../model/schedule'
@@ -166,6 +167,7 @@ const semesterDraft = ref<SemesterDraft>()
 const courseDraft = ref<CourseDraft>()
 let slotKey = 0
 
+const canQueryCampus = campusPagesAvailable()
 const props = defineProps<{ active: boolean }>()
 const emit = defineEmits<{ blocked: [value: boolean]; navigate: [page: DockPage] }>()
 

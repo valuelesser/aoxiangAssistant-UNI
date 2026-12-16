@@ -7,7 +7,7 @@
           <!-- #ifdef H5 -->
           <text class="page-caption">共 {{ courseCount }} 门课程{{ book ? ' · 示例数据' : '' }}</text>
           <!-- #endif -->
-          <!-- #ifdef APP-HARMONY -->
+          <!-- #ifdef APP-HARMONY || APP-PLUS -->
           <text class="page-caption">共 {{ courseCount }} 门课程{{ cached ? ' · ' + cached.updatedAt.slice(0, 10) + ' 同步' : '' }}</text>
           <!-- #endif -->
         </view>
@@ -16,16 +16,16 @@
           {{ book ? '清除示例' : '载入示例' }}
         </button>
         <!-- #endif -->
-        <!-- #ifdef APP-HARMONY -->
-        <button size="mini" class="plain-button" :disabled="syncing" @click="syncGrades">
+        <!-- #ifdef APP-HARMONY || APP-PLUS -->
+        <button size="mini" class="plain-button" v-if="canQueryCampus" :disabled="syncing" @click="syncGrades">
           {{ syncing ? '同步中…' : '联网同步' }}
         </button>
         <!-- #endif -->
       </view>
       <!-- #ifdef H5 -->
-      <text v-if="!book" class="notice">H5 可查看示例成绩。登录教务和同步成绩请使用鸿蒙版。</text>
+      <text v-if="!book" class="notice">H5 可查看示例成绩。登录教务和同步成绩请使用安卓或鸿蒙版。</text>
       <!-- #endif -->
-      <!-- #ifdef APP-HARMONY -->
+      <!-- #ifdef APP-HARMONY || APP-PLUS -->
       <text v-if="status" class="notice" role="status">{{ status }}</text>
       <!-- #endif -->
 
@@ -78,20 +78,22 @@ import type { Grade, Gradebook } from '../../model/grades'
 // #ifdef H5
 import { exampleGradebook } from '../../model/grades-example'
 // #endif
-// #ifdef APP-HARMONY
-import { openHarmonyPortalGrades } from '../../model/portal-app'
+// #ifdef APP-HARMONY || APP-PLUS
+import { openCampusGrades } from '../../model/portal-app'
 import { clearGradebook, loadGradebook, persistGradebook } from '../../model/grade-storage'
 import { mergeGradeSync } from '../../model/grades'
 import type { SavedGradebook } from '../../model/grades'
 import { localDateText } from '../../model/agenda'
 // #endif
+import { campusPagesAvailable } from '../../model/campus-platform'
 import { loadSchedule } from '../../model/schedule-storage'
 
 const book = ref<Gradebook>()
 const props = defineProps<{ active: boolean; demo: boolean }>()
 const emit = defineEmits<{ blocked: [value: boolean] }>()
 const syncing = ref(false)
-// #ifdef APP-HARMONY
+const canQueryCampus = campusPagesAvailable()
+// #ifdef APP-HARMONY || APP-PLUS
 const cached = ref<SavedGradebook>()
 const status = ref('')
 // #endif
@@ -118,7 +120,7 @@ watch(() => props.active, active => {
     const settings = loadSchedule()?.settings
     if (settings) theme.value = settings
   } catch { /* The grades preview can open with the default theme. */ }
-  // #ifdef APP-HARMONY
+  // #ifdef APP-HARMONY || APP-PLUS
   try {
     cached.value = loadGradebook()
     book.value = cached.value
@@ -144,13 +146,13 @@ function toggleExample() {
 }
 // #endif
 
-// #ifdef APP-HARMONY
+// #ifdef APP-HARMONY || APP-PLUS
 async function syncGrades() {
   if (syncing.value) return
   syncing.value = true
   status.value = ''
   try {
-    const result = await openHarmonyPortalGrades()
+    const result = await openCampusGrades()
     if (!result) return
     const completed = result.terms.filter(term => term.grades !== null).length
     if (!completed && result.portraitGpa === null && cached.value?.owner === result.owner) {

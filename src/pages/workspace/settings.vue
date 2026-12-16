@@ -6,9 +6,9 @@
         <text class="page-caption">账号、显示与数据</text>
       </view>
 
-      <!-- #ifdef APP-HARMONY -->
-      <text class="section">账号与同步</text>
-      <view class="group">
+      <!-- #ifdef APP-HARMONY || APP-PLUS -->
+      <text v-if="canQueryCampus" class="section">账号与同步</text>
+      <view v-if="canQueryCampus" class="group">
         <button class="row link" @click="emit('account')"><text>教务账号</text><text class="secondary">登录与退出 ›</text></button>
       </view>
       <!-- #endif -->
@@ -53,11 +53,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { DockPage } from '../../model/dock'
+import { campusPagesAvailable } from '../../model/campus-platform'
 import { emptySchedule } from '../../model/schedule'
 import { loadSchedule, persistSchedule } from '../../model/schedule-storage'
 import { readStartupPage, saveStartupPage, startupPages } from '../../model/preferences'
 
 const props = defineProps<{ active: boolean }>()
+const canQueryCampus = campusPagesAvailable()
 const emit = defineEmits<{ appearance: [dark: boolean, accent: string]; account: []; navigate: [page: DockPage] }>()
 const colors = [
   { name: '蓝色', value: '#2F80ED' }, { name: '青色', value: '#00857A' },
