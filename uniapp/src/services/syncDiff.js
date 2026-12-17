@@ -112,6 +112,11 @@ export function formatGradeMetric(value) {
   return finiteValue(value)?.toFixed(3) ?? '—'
 }
 
+export function formatCoursePoint(value) {
+  const point = finiteValue(value)
+  return point == null ? '—' : (Math.round(point * 10) / 10).toFixed(1)
+}
+
 export function gradeStats(state) {
   const average = (field) => {
     const rows = state.grades.filter(row => finiteValue(row[field]) != null && finiteValue(row.credits) > 0)
