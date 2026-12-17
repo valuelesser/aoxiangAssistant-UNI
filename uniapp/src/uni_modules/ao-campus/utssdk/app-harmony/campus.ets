@@ -3,6 +3,7 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { notificationManager } from '@kit.NotificationKit'
 import { backgroundTaskManager, reminderAgentManager } from '@kit.BackgroundTasksKit'
 import { webview } from '@kit.ArkWeb'
+import { getAbilityContext } from '@dcloudio/uni-app-runtime'
 
 import { preferences } from '@kit.ArkData'
 import { updateCards } from './cards'
@@ -63,9 +64,14 @@ async function publish(value: string): Promise<string> {
 }
 
 async function perform(action: string, value: string): Promise<string> {
+  if (action === 'cards') {
+    const context = getAbilityContext()
+    if (!context) throw new Error('应用窗口尚未就绪')
+    await updateCards(context.filesDir, value)
+    return ''
+  }
   const ctx = getContext() as common.UIAbilityContext
   switch (action) {
-    case 'cards': await updateCards(preferences.getPreferencesSync(ctx, { name: 'ao_forms' }), value); break
     case 'finishSync': releaseDelay(); break
     case 'delaySync':
       if (delayId < 0) {

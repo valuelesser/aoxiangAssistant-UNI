@@ -1,5 +1,10 @@
-import { preferences } from '@kit.ArkData'
+import { fileIo as fs } from '@kit.CoreFileKit'
+import { BusinessError } from '@kit.BasicServicesKit'
 import { formBindingData, formProvider } from '@kit.FormKit'
+import { hilog } from '@kit.PerformanceAnalysisKit'
+
+const TAG = 'AoxiangCards'
+const SNAPSHOT = 'campus-card-snapshot.json'
 
 interface Day {
   date: string
@@ -24,11 +29,17 @@ interface Content {
   tomorrow: string
 }
 
-export function cardData(store: preferences.Preferences, id: string): formBindingData.FormBindingData {
-  const kind = store.getSync('form-' + id, 'Overview') as string
-  const raw = store.getSync('snapshot', '') as string
-  const empty: Snapshot = { gpa: '—', weighted: '—', electricity: '—', network: '—', days: [] }
-  const snapshot = raw ? JSON.parse(raw) as Snapshot : empty
+export function readCardSnapshot(filesDir: string): Snapshot {
+  try {
+    return JSON.parse(fs.readTextSync(filesDir + '/' + SNAPSHOT)) as Snapshot
+  } catch (error) {
+    const code = (error as BusinessError).code
+    if (code !== 13900002) hilog.warn(0x0001, TAG, 'Snapshot read failed: %{public}d', code ?? 0)
+    return { gpa: '—', weighted: '—', electricity: '—', network: '—', days: [] }
+  }
+}
+
+export function cardData(snapshot: Snapshot, kind: string): formBindingData.FormBindingData {
   const d = new Date()
   const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
   const index = snapshot.days.findIndex((day: Day) => day.date === key)
@@ -42,16 +53,30 @@ export function cardData(store: preferences.Preferences, id: string): formBindin
   return formBindingData.createFormBindingData(content)
 }
 
-export async function updateCards(store: preferences.Preferences, snapshot: string): Promise<void> {
-  store.putSync('snapshot', snapshot)
-  await store.flush()
-  const keys = Object.keys(store.getAllSync())
-  for (const key of keys) {
-    if (!key.startsWith('form-')) continue
-    const id = key.slice(5)
-    try { await formProvider.updateForm(id, cardData(store, id)) } catch {
-      // A form can be removed while another is being updated.
-      continue
+export async function updateCards(filesDir: string, value: string): Promise<void> {
+  const snapshot = JSON.parse(value) as Snapshot
+  const path = filesDir + '/' + SNAPSHOT
+  const temporary = path + '.tmp'
+  const file = fs.openSync(temporary, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC)
+  try {
+    fs.writeSync(file.fd, value)
+  } finally {
+    fs.closeSync(file)
+  }
+  // The form extension can read the old or the new complete snapshot during a write.
+  fs.renameSync(temporary, path)
+  const forms = await formProvider.getPublishedRunningFormInfos()
+  let updated = 0
+  let attempted = 0
+  for (const form of forms) {
+    if (form.abilityName !== 'CampusFormAbility') continue
+    attempted++
+    try {
+      await formProvider.updateForm(form.formId, cardData(snapshot, form.formName))
+      updated++
+    } catch (error) {
+      hilog.warn(0x0001, TAG, 'Widget update failed: %{public}d', (error as BusinessError).code ?? 0)
     }
   }
+  hilog.info(0x0001, TAG, 'Updated %{public}d of %{public}d widgets', updated, attempted)
 }

@@ -112,7 +112,8 @@ function updateCards(snapshot) {
   cardWrites = cardWrites.then(() => harmonyCommand('cards', snapshot))
     .catch(error => console.warn('卡片更新失败', error))
 }
-watch(() => cardSnapshot(state, new Date(`${cardDate.value}T00:00:00`)), updateCards, { immediate: true })
+const currentCardSnapshot = computed(() => cardSnapshot(state, new Date(`${cardDate.value}T00:00:00`)))
+watch(currentCardSnapshot, updateCards)
 function finishSync() { harmonyCommand('finishSync').catch(() => {}) }
 // #endif
 
@@ -159,6 +160,7 @@ onShow(() => {
   foreground = true
   // #ifdef APP-HARMONY
   cardDate.value = dateKey(new Date())
+  updateCards(currentCardSnapshot.value)
   finishSync()
   // #endif
   if (firstShow) {
