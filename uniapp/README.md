@@ -1,6 +1,6 @@
 # 翱翔助手 · uni-app
 
-此目录来自远程分支 `codex/uniapp-release-v3.0.1` 的 `86c7189a`，当前仓库从这里构建 HarmonyOS。HarmonyOS 使用 `app-harmony` 编译目标和 `ao-campus` UTS 插件。目录内 Android 桥接代码对应上游的原生 Android 宿主，当前仓库的 Android APK 仍由根目录的既有工程构建。
+此目录为 Android 正式版和 HarmonyOS 共用的 uni-app 工程。Android 正式版由 [原生宿主](../app/) 内嵌 H5 资源，HarmonyOS 使用 `app-harmony` 编译目标和 `ao-campus` UTS 插件。构建步骤见 [仓库说明](../README.md)。
 
 ## 本地构建
 

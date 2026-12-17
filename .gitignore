@@ -19,3 +19,16 @@ dist
 *.njsproj
 *.sln
 *.sw?
+# Android release host
+/.gradle/
+/.toolchains/
+/app/build/
+/build/
+/local.properties
+/keystore.properties
+/release-signing
+*.jks
+*.keystore
+*.apk
+!release-assets/*.apk
+*.iml

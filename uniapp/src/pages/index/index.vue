@@ -24,8 +24,6 @@
         @interval="chooseInterval"
         @check-update="checkForUpdates"
         @scan="scanImport"
-        @semester-save="saveSemester"
-        @semester-delete="removeSemester"
         @semester-select="selectSemester"
         @checklist-add="addChecklistGroup"
         @task-add="addTask"
@@ -68,7 +66,6 @@ import { collectHarmonyCampus, hasHarmonyCampusCollection } from '../../services
 // #endif
 import {
   appState, saveChecklist, addChecklistItem, addManualEvent, addTaskToList, deleteChecklistItem, editChecklistItem,
-  deleteSemester, upsertSemester,
   createExportSnapshot, deleteChecklist, deleteManualEvent, enabledTabs,
   importSnapshot, refreshNative, clearAccount, migrateLegacyAndroidData, parseBackupText, persistState, setPreference, toggleChecklistItem,
 } from '../../store/index.js'
@@ -220,8 +217,6 @@ function editTask(listId,id,text) { editChecklistItem(listId,id,text) }
 function removeTask(listId,id) { deleteChecklistItem(listId,id) }
 function removeChecklist(id) { deleteChecklist(id) }
 function addEvent(event,done) { done(addManualEvent(event)) }
-function saveSemester(value,done) { if (upsertSemester(value)) done(); else uni.showToast({title:'学期时间冲突或信息无效',icon:'none'}) }
-function removeSemester(id) { deleteSemester(id) }
 function selectSemester(id) { setPreference('selectedSemesterId',id) }
 function removeEvent(id) { deleteManualEvent(id) }
 

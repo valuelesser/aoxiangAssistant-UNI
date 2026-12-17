@@ -15,7 +15,8 @@
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/valuelesser/aoxiangAssistant-UNI/releases) 下载 Android APK 或 HarmonyOS NEXT HAP。Android APK 使用现有内测证书签名。鸿蒙 HAP 随附为未签名包，真机安装前需使用自己的调试证书及包含目标设备的调试 Profile 签名。 [华为真机签名说明](https://developer.huawei.com/consumer/cn/doc/app/agc-help-debug-overview-0000001955332054/)
+- [Android v3.0.2 正式版 APK](https://github.com/valuelesser/aoxiangAssistant-UNI/releases/download/v3.0.2/aoxiang-assistant-v3.0.2.apk) 使用 `cn.nwpu.campus` 和原正式版签名，可覆盖安装翱翔助手 v3.0.1。本仓库的 Android v1.0.1 内测版使用另一包名，两者可并存。
+- [HarmonyOS NEXT HAP](https://github.com/valuelesser/aoxiangAssistant-UNI/releases/tag/v3.0.1-harmony.1000027) 为未签名包，真机安装前需使用自己的调试证书及包含目标设备的调试 Profile 签名。 [华为真机签名说明](https://developer.huawei.com/consumer/cn/doc/app/agc-help-debug-overview-0000001955332054/)
 
 ## 本地开发
 
@@ -28,7 +29,19 @@ npm run dev:h5
 
 运行 `npm test` 和 `npm run type-check` 检查业务逻辑与类型，运行 `npm run build:h5` 将 H5 产物输出到 `dist/build/h5`。
 
-现有 Android 和 H5 使用 `src/`。鸿蒙 v3.0.1 使用 [uniapp 工程](uniapp/README.md)，包含新版页面、ArkWeb 校园采集、提醒及桌面卡片。原鸿蒙适配代码保留在 `native/harmony/`。产品目标见 [RPD](RPD.md)，历史实现与验收记录见 [SPEC](SPEC.md)。
+Android 正式版和鸿蒙版共用 [uniapp 工程](uniapp/README.md) 的页面，支持学期切换和只读课程列表。H5 和原 Android 内测版使用 `src/`，原鸿蒙适配代码保留在 `native/harmony/`。产品目标见 [RPD](RPD.md)，历史实现与验收记录见 [SPEC](SPEC.md)。
+
+## Android 本地打包
+
+安装 JDK 17、Node.js 20+ 和 Android SDK 35，设置 `ANDROID_HOME` 或在 `local.properties` 中配置 `sdk.dir`。在仓库根目录运行以下命令。
+
+```sh
+npm ci --prefix uniapp
+npm test --prefix uniapp
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+`app/` 宿主会自动构建并内嵌 `uniapp/` 的前端资源。使用 `:app:assembleRelease` 前，需在本机 `keystore.properties` 配置 `storeFile`、`storePassword`、`keyAlias` 和 `keyPassword`。签名文件和密码请保留在本机。原内测版的构建方法见 [native/android](native/android/README.md)。
 
 ## 鸿蒙本地打包
 
@@ -41,5 +54,3 @@ npm test --prefix uniapp
 ```
 
 脚本在 `dist/` 下生成 DevEco 工程和未签名 HAP，包名为 `com.valuelesser.aoxiangassistant.uniapp`。重复构建时可用 `-NativeProject` 和 `-NativeVersion` 指定新的输出与版本号。覆盖安装需使用与设备上旧包相同的签名。
-
-Android 本地打包的宿主工程位于 `native/android/`，环境、签名和构建命令见 [Android 本地打包](native/android/README.md)。

@@ -75,7 +75,7 @@ async function collectGrades(installation) {
           const rows = report?.semesterId2studentGrades?.[term.id]
           if (!Array.isArray(rows)) throw new Error('Invalid grade report')
           const grades = rows.flatMap((row, index) => {
-            if (row?.published === false) return []
+            if (!row || (row.published === false && number(row.gp) === null && number(row.gaGrade) === null)) return []
             const course = row?.course?.nameZh || row?.lessonNameZh
             if (typeof course !== 'string' || !course.trim()) throw new Error('Invalid grade row')
             const rank = ranks?.[row.course?.id]

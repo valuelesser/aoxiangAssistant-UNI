@@ -28,6 +28,9 @@ test('collects authenticated grade rows and keeps successful and failed term res
     '/student/for-std/grade/sheet/info/student-fixture?semester=20': { semesterId2studentGrades: { 20: [
       { course: { id: 'c1', nameZh: '高等数学', credits: 4 }, gp: '4.0', gaGrade: '93' },
       { course: { nameZh: '工程实践' }, gaGrade: '通过' }, { published: false },
+      { published: false, lessonNameZh: '数据结构', gp: '3.7', gaGrade: '86' },
+      { published: false, lessonNameZh: '未出分', gaGrade: '--' },
+      { published: false, lessonNameZh: '实验', gaGrade: 0 },
     ] } },
     '/student/for-std/student-portrait/getMyGpa?studentAssoc=student-fixture': { stdGpaRankDto: { gpa: 3.701 } },
     '/student/for-std/student-portrait/getMyGradesByProgram?studentAssoc=student-fixture': {
@@ -46,7 +49,10 @@ test('collects authenticated grade rows and keeps successful and failed term res
   assert.ok(!window.__aoxiangPortalResult.includes('student-fixture'))
   const sync = parseGradeSync(JSON.parse(window.__aoxiangPortalResult))
   assert.equal(sync.portraitGpa, 3.701)
-  assert.deepEqual(sync.terms[0].grades.map(row => [row.score, row.rank]), [[93, '5/70'], ['通过', undefined]])
+  assert.deepEqual(sync.terms[0].grades.map(row => [row.course, row.score, row.point, row.rank]), [
+    ['高等数学', 93, 4, '5/70'], ['工程实践', '通过', null, undefined],
+    ['数据结构', 86, 3.7, undefined], ['实验', 0, null, undefined],
+  ])
   assert.equal(sync.terms[1].grades, null)
 })
 
