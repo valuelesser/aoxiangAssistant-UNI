@@ -15,7 +15,7 @@
 
 ## 下载
 
-- [Android v3.0.2 正式版 APK](https://github.com/valuelesser/aoxiangAssistant-UNI/releases/download/v3.0.2/aoxiang-assistant-v3.0.2.apk) 使用 `cn.nwpu.campus` 和原正式版签名，可覆盖安装翱翔助手 v3.0.1。本仓库的 Android v1.0.1 内测版使用另一包名，两者可并存。
+- [Android v3.0.2 正式版 APK](https://github.com/Lorcas-Zephyr/aoxiang-assistant/releases/download/v3.0.2/aoxiang-assistant-v3.0.2.apk) 使用 `cn.nwpu.campus` 和原正式版签名，可覆盖安装翱翔助手 v3.0.1。本仓库的 Android v1.0.1 内测版使用另一包名，两者可并存。
 - [HarmonyOS NEXT HAP](https://github.com/valuelesser/aoxiangAssistant-UNI/releases/tag/v3.0.1-harmony.1000027) 为未签名包，真机安装前需使用自己的调试证书及包含目标设备的调试 Profile 签名。 [华为真机签名说明](https://developer.huawei.com/consumer/cn/doc/app/agc-help-debug-overview-0000001955332054/)
 
 ## 本地开发
