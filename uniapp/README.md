@@ -34,6 +34,29 @@ npm run register:harmony -- /绝对路径/原生工程
 
 注册器幂等地合并 `CampusFormAbility`、卡片资源与六种桌面卡片配置，保留原有 `EntryAbility`、权限和签名文件。卡片刷新内容来自不含学号、凭据的本地快照。再使用 DevEco Studio 选择设备、配置签名并生成 HAP。
 
+## 合并 Android 更新时保留的鸿蒙改动
+
+当前 `uniapp/` 以 Android 上游 `86c7189a` 为导入基线。合并后续 Android 更新时，在本仓库已有源码上逐项合入上游的增量。共享页面发生冲突时，保留下面的 `APP-HARMONY` 分支，再把 Android 的改动接到相应平台分支。
+
+| 提交 | 需要保留的实现 |
+| --- | --- |
+| `314758a` | [鸿蒙构建脚本](../scripts/build-harmony-preview.ps1) 从此目录打包，沿用包名 `com.valuelesser.aoxiangassistant.uniapp`，并注册原生 `PortalAbility` 和卡片扩展。[manifest](src/manifest.json) 同时保留现有 DCloud appid。 |
+| `314758a` | [鸿蒙同步适配](src/services/harmonyCampus.js) 复用 [原生校园窗口](../native/harmony/pages/EducationPortal.ets) 和 [校园同步桥接](../src/model/portal-app.ts)。成绩、课表与考试、校车、电费和网费的手动同步走原生窗口。返回或关闭窗口会取消同步并回到原页面。[同步合并逻辑](src/services/syncDiff.js) 按账号处理成绩和校车的部分结果。 |
+| `314758a` | [旧版迁移](src/services/legacyHarmonyMigration.js) 从 v1.0.1 读取课表、考试、成绩、事项、余额和校车缓存，在 [store](src/store/index.js) 首次初始化时写入新快照。覆盖安装沿用旧包签名。 |
+| `bb6923a` | [设置页](src/components/SettingsPage.vue) 保留 AtomGit 与 GitHub 两个仓库入口。[更新检查](src/services/projectReleases.js) 查询两边的 Release，比较版本名和鸿蒙构建代码。构建脚本把 `NativeVersion` 传给前端；应用版本名仍可与 Android 对齐，鸿蒙发布标签使用 `v3.0.1-harmony.<构建代码>`。 |
+| `5aa5362` | [卡片数据链路](src/uni_modules/ao-campus/utssdk/app-harmony/cards.ets) 由系统查询已加桌的卡片，应用写入快照并推送更新，[卡片扩展](harmony/CampusFormAbility.ets) 读取同一快照文件。两进程通过文件交换快照。保留 [首页](src/pages/index/index.vue) 的前台和数据变化触发器。 |
+| `5aa5362` | [卡片 UI](harmony/CampusCard.ets) 使用 ArkUI V2 的 `@Local` 绑定字段，文本构建函数在渲染时读取状态，避免显示首次渲染的占位符。[卡片注册器](scripts/register-harmony.js) 保留六种卡片的名称与尺寸，卡片入口编译到 `ets/widgets.abc`。 |
+
+合并后从仓库根目录执行以下检查。对照发布标签查看实际差异，尤其关注首页、设置页、同步合并逻辑和打包脚本。
+
+```powershell
+git diff v3.0.1-harmony.1000023..v3.0.1-harmony.1000027 -- uniapp
+npm test --prefix uniapp
+./scripts/build-harmony-preview.ps1 -NativeProject dist/native-harmony-merge-check -NativeVersion 1000028 -BuildMode release
+```
+
+构建示例中的目录和构建代码应换成未使用的值。签名覆盖安装后，检查校园同步窗口的返回行为，核对检查更新能读取两个发布源，并用 HDC 对照应用首页与现有桌面卡片显示的值。构建 `1000027` 已通过 46 项测试和 DevEco 打包，卡片实际刷新仍待真机复测。
+
 ## 平台状态
 
 Android 使用本地 `CampusShell` WebView 显示 uni-app 页面；校园认证页面使用独立 WebView，不能调用本地管理桥接。原生后台同步、事项提醒和八种 Android 桌面组件继续复用现有 Java 实现。

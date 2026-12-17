@@ -2,6 +2,7 @@
 @ComponentV2
 struct CampusCard {
   @Local kind: string = 'Overview'
+  @Local compact: boolean = false
   @Local gpa: string = '—'
   @Local weighted: string = '—'
   @Local electricity: string = '—'
@@ -24,6 +25,19 @@ struct CampusCard {
   }
 
   @Builder
+  compactMetric(label: string, readValue: () => string) {
+    Column({ space: 1 }) {
+      Text(label).fontSize(10).lineHeight(12).fontColor('#647795').maxLines(1)
+      Text(readValue()).width('100%').textAlign(TextAlign.Center).lineHeight(19)
+        .minFontSize(11).maxFontSize(16).fontWeight(FontWeight.Bold).fontColor('#203D69')
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
+    .justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
   line(readValue: () => string, accent: string = '#6B87E8') {
     Row({ space: 8 }) {
       Circle().width(6).height(6).fill(accent)
@@ -34,7 +48,13 @@ struct CampusCard {
 
   build() {
     Column({ space: 10 }) {
-      if (this.kind === 'Schedule' || this.kind === 'TwoDays') {
+      if (this.kind === 'Combined' && this.compact) {
+        Row({ space: 5 }) {
+          this.compactMetric('绩点', () => this.gpa)
+          Divider().vertical(true).height(22).color('#337B8DA9')
+          this.compactMetric('电量（度）', () => this.electricity)
+        }.width('100%').alignItems(VerticalAlign.Center)
+      } else if (this.kind === 'Schedule' || this.kind === 'TwoDays') {
         Row() {
           Text('今天').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#5574D3')
           Blank().layoutWeight(1)
@@ -71,11 +91,10 @@ struct CampusCard {
         }
       }
     }
-    .width('100%').height('100%').padding(13).justifyContent(FlexAlign.Center)
-    .linearGradient({ angle: 135, colors: [['#F5FBFFFF', 0], ['#DFEDFFFF', 0.55], ['#DDF6EEFF', 1]] })
-    .borderRadius(24)
-    .border({ width: 1, color: '#CCFFFFFF' })
-    .shadow({ radius: 16, color: '#243A6670', offsetX: 0, offsetY: 7 })
+    .width('100%').height('100%')
+    .padding(this.kind === 'Combined' && this.compact ? { left: 8, right: 8, top: 4, bottom: 4 } : 13)
+    .justifyContent(FlexAlign.Center)
+    .linearGradient({ angle: 135, colors: [['#FBFFFF', 0], ['#EDFFFF', 0.55], ['#F6EEFF', 1]] })
     .onClick(() => { postCardAction(this, { action: 'router', abilityName: '__MAIN_ABILITY__' }) })
   }
 }

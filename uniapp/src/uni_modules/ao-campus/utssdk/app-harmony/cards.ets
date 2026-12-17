@@ -1,6 +1,6 @@
 import { fileIo as fs } from '@kit.CoreFileKit'
 import { BusinessError } from '@kit.BasicServicesKit'
-import { formBindingData, formProvider } from '@kit.FormKit'
+import { formBindingData, formInfo, formProvider } from '@kit.FormKit'
 import { hilog } from '@kit.PerformanceAnalysisKit'
 
 const TAG = 'AoxiangCards'
@@ -19,6 +19,7 @@ interface Snapshot {
 }
 interface Content {
   kind: string
+  compact: boolean
   gpa: string
   weighted: string
   electricity: string
@@ -39,13 +40,14 @@ export function readCardSnapshot(filesDir: string): Snapshot {
   }
 }
 
-export function cardData(snapshot: Snapshot, kind: string): formBindingData.FormBindingData {
+export function cardData(snapshot: Snapshot, kind: string, dimension: number): formBindingData.FormBindingData {
   const d = new Date()
   const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
   const index = snapshot.days.findIndex((day: Day) => day.date === key)
   const lines: string[] = index >= 0 ? snapshot.days[index].lines : []
   const tomorrow: string[] = index >= 0 && index+1 < snapshot.days.length ? snapshot.days[index+1].lines : []
   const content: Content = {
+    compact: kind === 'Combined' && dimension === formInfo.FormDimension.Dimension_1_2,
     kind, gpa: snapshot.gpa, weighted: snapshot.weighted, electricity: snapshot.electricity, network: snapshot.network,
     today: lines[0] || (index >= 0 ? '今日暂无安排' : '—'), second: lines[1] || '', third: lines[2] || '',
     tomorrow: tomorrow[0] || (index >= 0 && index+1 < snapshot.days.length ? '明日暂无安排' : '—')
@@ -72,7 +74,7 @@ export async function updateCards(filesDir: string, value: string): Promise<void
     if (form.abilityName !== 'CampusFormAbility') continue
     attempted++
     try {
-      await formProvider.updateForm(form.formId, cardData(snapshot, form.formName))
+      await formProvider.updateForm(form.formId, cardData(snapshot, form.formName, form.dimension))
       updated++
     } catch (error) {
       hilog.warn(0x0001, TAG, 'Widget update failed: %{public}d', (error as BusinessError).code ?? 0)

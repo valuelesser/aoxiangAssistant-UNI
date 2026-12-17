@@ -39,9 +39,14 @@ test('Harmony card registration preserves the existing native entry and merges i
   const cards=JSON.parse(readFileSync(join(main,'resources/base/profile/ao_forms.json'),'utf8'))
   assert.equal(cards.forms.length,6)
   assert.equal(cards.forms[0].src,'./ets/aoforms/CampusCard.ets')
+  assert.deepEqual(cards.forms.find(card=>card.name==='Combined').supportDimensions,['1*2','2*4'])
   const cardSource=readFileSync(join(main,'ets/aoforms/CampusCard.ets'),'utf8')
   assert.match(cardSource,/abilityName: "EntryAbility"/)
   assert.match(cardSource,/@Entry\s+@ComponentV2/)
+  assert.match(cardSource,/@Local compact: boolean/)
+  const cardProvider=readFileSync(join(main,'ets/aoforms/CampusFormAbility.ets'),'utf8')
+  assert.match(cardProvider,/FormParam\.DIMENSION_KEY/)
+  assert.match(cardProvider,/form\.formName, form\.dimension/)
   for (const field of ['kind','gpa','weighted','electricity','network','today','second','third','tomorrow']) {
     assert.match(cardSource,new RegExp(`@Local ${field}: string`))
   }
