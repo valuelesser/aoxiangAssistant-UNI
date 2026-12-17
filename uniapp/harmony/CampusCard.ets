@@ -16,7 +16,7 @@ struct CampusCard {
   metric(label: string, readValue: () => string, tint: string) {
     Column({ space: 5 }) {
       Text(label).width('100%').fontSize(11).fontColor('#647795')
-      Text(readValue()).width('100%').fontSize(23).fontWeight(FontWeight.Bold).fontColor('#203D69').maxLines(1)
+      Text(readValue()).width('100%').minFontSize(10).maxFontSize(23).fontWeight(FontWeight.Bold).fontColor('#203D69').maxLines(1)
     }
     .layoutWeight(1)
     .padding({ left: 12, right: 8, top: 10, bottom: 10 })
