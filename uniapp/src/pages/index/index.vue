@@ -509,10 +509,10 @@ function checkReminders(){
   // #endif
   remindersQueue=remindersQueue.then(()=>{
     const now=Date.now()
-    return reconcileReminders(pendingReminders(state,now),now,uni,command,notify)
+    return reconcileReminders(pendingReminders(state,now,Boolean(command)),now,uni,command,notify)
   }).catch(error=>console.warn('提醒更新失败',error))
 }
-watch(()=>[state.checklists,state.bus.reservations,state.preferences.mattersEnabled,state.preferences.busNotices,state.preferences.busDepartureReminder],checkReminders,{deep:true})
+watch(()=>[state.checklists,state.events,state.bus.reservations,state.preferences.mattersEnabled,state.preferences.busNotices,state.preferences.busDepartureReminder],checkReminders,{deep:true})
 onUnmounted(()=>{clearInterval(foregroundTimer);cancelPortalCollection()})
 </script>
 

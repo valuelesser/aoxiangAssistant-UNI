@@ -11,12 +11,15 @@
           <input v-model="draft.note" placeholder="备注"/>
           <view class="between">每周重复<switch :checked="draft.weekly" @change="draft.weekly=$event.detail.value" :color="state.preferences.themeColor" /></view>
           <view v-if="draft.weekly" class="row"><input v-model="draft.repeatWeeks" type="number" placeholder="周数"/>周</view>
+          <!-- #ifdef APP-HARMONY -->
+          <GlassSelect :options="reminders.map(value => reminderLabel(value, '开始'))" :value="reminders.indexOf(draft.reminderMinutes)" title="提醒" @change="draft.reminderMinutes=reminders[$event.detail.value]"/>
+          <!-- #endif -->
         </template>
         <template v-else>
           <view class="between">截止时间<switch :checked="draft.hasDeadline" @change="draft.hasDeadline=$event.detail.value" :color="state.preferences.themeColor"/></view>
           <template v-if="draft.hasDeadline">
             <view class="row"><picker mode="date" :value="draft.date" @change="draft.date=$event.detail.value">{{draft.date}}</picker><picker mode="time" :value="draft.time" @change="draft.time=$event.detail.value">{{draft.time}}</picker></view>
-            <GlassSelect :options="reminders.map(reminderLabel)" :value="reminders.indexOf(draft.reminderMinutes)" title="提醒" @change="draft.reminderMinutes=reminders[$event.detail.value]"/>
+            <GlassSelect :options="reminders.map(value => reminderLabel(value))" :value="reminders.indexOf(draft.reminderMinutes)" title="提醒" @change="draft.reminderMinutes=reminders[$event.detail.value]"/>
           </template>
         </template>
         <view class="row"><view v-for="color in colors" :key="color" class="color" :style="{background:color}" @tap="draft.color=color">{{color===draft.color?'✓':''}}</view></view>
@@ -43,6 +46,9 @@
         <view class="row list"><view class="calendar stack" :style="{color:row.color||'var(--link)'}"><text>{{+row.date?.slice(5,7)}}月</text><text class="name">{{row.date?.slice(8,10)}}</text></view>
           <view class="stack filler"><text class="name">{{row.title||row.name||row.course}}</text><text>{{row.startTime}}–{{row.endTime}}</text>
           <text class="muted" v-if="row.weekly">每周 · {{row.repeatWeeks}} 周</text>
+          <!-- #ifdef APP-HARMONY -->
+          <text class="muted" v-if="tab==='日程' && row.reminderMinutes != null && row.reminderMinutes >= 0">{{reminderLabel(row.reminderMinutes, '开始')}}</text>
+          <!-- #endif -->
           <text class="muted" v-if="row.note||row.location||row.type">{{[row.note,row.location,row.seat,row.type].filter(Boolean).join(' · ')}}</text></view>
           <text class="control" v-if="tab==='日程'" @tap="edit(row)">编辑</text>
         </view>
@@ -80,10 +86,10 @@ function countdown(list){
   const days=Math.floor(diff/86400)
   return `${days?days+' 天 ':''}${pad(Math.floor(diff/3600)%24)}:${pad(Math.floor(diff/60)%60)}:${pad(diff%60)}`
 }
-function reminderLabel(value){if(value==null||value<0)return '不提醒';if(!value)return '截止时提醒';if(value%1440===0)return `提前 ${value/1440} 天`;if(value%60===0)return `提前 ${value/60} 小时`;return `提前 ${value} 分钟`}
+function reminderLabel(value, time='截止'){if(value==null||value<0)return '不提醒';if(!value)return `${time}时提醒`;if(value%1440===0)return `提前 ${value/1440} 天`;if(value%60===0)return `提前 ${value/60} 小时`;return `提前 ${value} 分钟`}
 function edit(row={}){
   const [date,time]=(row.deadline||'').split(/[ T]/)
-  draft.value={title:'',date:date||dateKey(new Date()),time:time?.slice(0,5)||'23:59',hasDeadline:!!date,reminderMinutes:30,weekly:false,repeatWeeks:2,startTime:'08:00',endTime:'09:00',color:colors[0],...row}
+  draft.value={title:'',date:date||dateKey(new Date()),time:time?.slice(0,5)||'23:59',hasDeadline:!!date,reminderMinutes:tab.value==='日程'?-1:30,weekly:false,repeatWeeks:2,startTime:'08:00',endTime:'09:00',color:colors[0],...row}
   emitScroll()
 }
 function emitScroll(){uni.$emit('top')}

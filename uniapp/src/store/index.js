@@ -1,4 +1,5 @@
 import { nativeShell, nativeDelta, readNative, sendNative, androidCourse } from '../services/androidShell.js'
+import { checklistReminderKey } from '../services/reminders.js'
 import { reactive } from 'vue'
 import { gunzipSync, strFromU8 } from 'fflate'
 import { gradeSnapshotSignature, bestGrades } from '../services/syncDiff.js'
@@ -208,6 +209,11 @@ export function saveChecklist({id, title, deadline = '', reminderMinutes = -1, c
   const existing = appState.checklists.find(row => row.id === id)
   const now = Date.now()
   const value = { title, deadline, reminderMinutes: deadline ? Number(reminderMinutes) : -1, color: color || '#477cdc', updatedAt: now }
+  if (existing && existing.deadline === deadline && Number(existing.reminderMinutes) !== value.reminderMinutes) {
+    const key = checklistReminderKey(existing)
+    // Older versions recorded a boolean without the delivered reminder time.
+    if (uni.getStorageSync(key) === true) uni.removeStorageSync(key)
+  }
   if (existing) Object.assign(existing, value)
   else appState.checklists.unshift({ ...value, id: `list-${now}`, createdAt: now, items: [] })
   persistState()
@@ -269,6 +275,8 @@ export function deleteChecklist(id) {
 
 export function addManualEvent(event) {
   const value = { id: event.id || `event-${Date.now()}`, title: String(event.title || '').trim(), date: event.date || '', startTime: event.startTime || '08:00', endTime: event.endTime || '09:00', note: event.note || '', color: event.color || '#5f7fe8', weekly: Boolean(event.weekly), repeatWeeks: Number(event.repeatWeeks) || 1 }
+  const reminderMinutes = Number(event.reminderMinutes ?? -1)
+  if (Number.isSafeInteger(reminderMinutes) && reminderMinutes >= 0) value.reminderMinutes = reminderMinutes
   if (!value.title || !value.date || value.endTime <= value.startTime) return false
   if (value.weekly && (!Number.isInteger(value.repeatWeeks) || value.repeatWeeks < 1 || value.repeatWeeks > 60)) return false
   const index = appState.events.findIndex(row => row.id === value.id)
