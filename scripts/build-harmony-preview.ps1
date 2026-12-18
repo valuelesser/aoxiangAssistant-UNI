@@ -1,8 +1,8 @@
 [CmdletBinding()]
 param(
-    [string] $NativeProject = 'dist/native-harmony-v3.0.2-1000028-release',
-    [int] $NativeVersion = 1000028,
-    [int] $ResourceVersion = 302,
+    [string] $NativeProject = 'dist/harmony-1000031',
+    [int] $NativeVersion = 1000031,
+    [int] $ResourceVersion = 304,
     [ValidateSet('debug', 'release')]
     [string] $BuildMode = 'debug'
 )
