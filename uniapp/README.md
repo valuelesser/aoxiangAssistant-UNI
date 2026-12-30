@@ -1,6 +1,6 @@
 # 翱翔助手 · uni-app
 
-此目录为 Android 正式版和 HarmonyOS 共用的 uni-app 工程。Android 正式版由 [原生宿主](../app/) 内嵌 H5 资源，HarmonyOS 使用 `app-harmony` 编译目标和 `ao-campus` UTS 插件。构建步骤见 [仓库说明](../README.md)。
+此目录为 Android uni-app 版和 HarmonyOS 共用的工程。Android uni-app 版由 [原生宿主](../app/) 内嵌 H5 资源，HarmonyOS 使用 `app-harmony` 编译目标和 `ao-campus` UTS 插件。构建步骤见 [仓库说明](../README.md)。
 
 ## 本地构建
 

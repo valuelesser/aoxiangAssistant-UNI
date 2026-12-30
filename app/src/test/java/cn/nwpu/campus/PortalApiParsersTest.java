@@ -8,6 +8,13 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class PortalApiParsersTest {
+    @Test public void examsUseTheTimetableSemesterEvenWhenIdIsMissing() throws Exception {
+        JSONObject semester = new JSONObject().put("code", " 2026-1 ").put("id", " ");
+        assertEquals("2026-1", PortalApiParsers.scheduleSemesterId(semester));
+        assertEquals("512", PortalApiParsers.scheduleSemesterId(semester.put("id", "512")));
+        assertEquals("current", PortalApiParsers.scheduleSemesterId(null));
+    }
+
     @Test public void mapsPublishedGradesAndPortraitGpa() throws Exception {
         JSONObject grade = new JSONObject()
                 .put("published", true)

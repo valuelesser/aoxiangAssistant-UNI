@@ -192,6 +192,11 @@ final class PortalApiParsers {
         }
     }
 
+    static String scheduleSemesterId(JSONObject semester) {
+        return semester == null ? "current"
+                : firstNonEmpty(semester.optString("id"), semester.optString("code"), "current");
+    }
+
     static JSONObject schedulePayload(JSONObject semester, JSONObject printData) {
         JSONObject payload = new JSONObject();
         JSONArray semesters = new JSONArray();
@@ -210,8 +215,7 @@ final class PortalApiParsers {
         }
         if (activities == null) activities = new JSONArray();
 
-        String semesterId = semester == null ? "current"
-                : firstNonEmpty(semester.optString("id"), semester.optString("code"), "current");
+        String semesterId = scheduleSemesterId(semester);
         String semesterName = semester == null ? "当前学期"
                 : firstNonEmpty(semester.optString("nameZh"), semester.optString("name"),
                 semester.optString("code"), "当前学期");

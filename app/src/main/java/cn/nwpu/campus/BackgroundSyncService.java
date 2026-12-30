@@ -187,7 +187,8 @@ public class BackgroundSyncService extends Service {
             return;
         }
         if ("schedule".equals(target) && !tokenScheduleAttempted
-                && AxxtSession.hasUsableToken(this, store)) {
+                && AxxtSession.hasUsableToken(this, store)
+                && !ExamStorage.needsWebRefresh(store, System.currentTimeMillis())) {
             tokenScheduleAttempted = true;
             ScheduleModels.Semester localSemester = null;
             List<ScheduleModels.Semester> savedSemesters = ScheduleStorage.loadSemesters(store);
@@ -419,7 +420,7 @@ public class BackgroundSyncService extends Service {
                             saveSchedule(PortalApiParsers.schedulePayload(
                                     semester, payload.optJSONObject("printData")),
                                     payload.optJSONArray("examRows"),
-                                    semester == null ? "" : semester.optString("id"), false);
+                                    PortalApiParsers.scheduleSemesterId(semester), false);
                             return;
                         } else if ("electricity_api_raw".equals(phase) && "electricity".equals(target)) {
                             double balance = PortalApiParsers.electricityBalance(payload.optJSONObject("response"));

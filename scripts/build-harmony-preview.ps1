@@ -2,7 +2,7 @@
 param(
     [string] $NativeProject = 'dist/harmony-1000031',
     [int] $NativeVersion = 1000031,
-    [int] $ResourceVersion = 304,
+    [int] $ResourceVersion = 305,
     [ValidateSet('debug', 'release')]
     [string] $BuildMode = 'debug'
 )

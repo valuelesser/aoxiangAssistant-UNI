@@ -74,6 +74,22 @@ public class ExamStorageTest {
     }
 
     @Test
+    public void listMovesExamBehindUpcomingAtItsEndAndKeepsMostRecentFinishFirst() {
+        ScheduleModels.Exam yesterday = exam("2026-11-23", "18:00");
+        ScheduleModels.Exam morning = exam("2026-11-24", "9:30");
+        ScheduleModels.Exam ongoing = exam("2026-11-24", "11:00");
+        ScheduleModels.Exam afternoon = exam("2026-11-24", "16:00");
+        afternoon.startTime = "14:00";
+        ScheduleModels.Exam tomorrow = exam("2026-11-25", "10:00");
+        List<ScheduleModels.Exam> exams = Arrays.asList(yesterday, tomorrow, morning, afternoon, ongoing);
+        LocalDateTime end = LocalDateTime.parse("2026-11-24T11:00:00");
+        assertEquals(Arrays.asList(ongoing, afternoon, tomorrow, morning, yesterday),
+                ExamStorage.sorted(exams, end.minusMinutes(1)));
+        assertEquals(Arrays.asList(afternoon, tomorrow, ongoing, morning, yesterday),
+                ExamStorage.sorted(exams, end));
+    }
+
+    @Test
     public void examSectionRangeIncludesEveryActuallyIntersectedSection() {
         ScheduleModels.Semester semester = new ScheduleModels.Semester(
                 "s", "测试学期", "2026-08-31", "2026-12-31", 17, 3,
@@ -86,6 +102,33 @@ public class ExamStorageTest {
 
         assertEquals(java.util.Arrays.asList(1, 2, 3),
                 ExamStorage.examSections(semester, exam, LocalDate.parse(exam.date)));
+    }
+
+    @Test
+    public void singleDigitHourTimesAreNormalizedAndParsedConsistently() throws Exception {
+        JSONArray incoming = new JSONArray()
+                .put(new JSONObject()
+                        .put("name", "下午考试")
+                        .put("date", "2026-12-30")
+                        .put("startTime", "14:00")
+                        .put("endTime", "16:00"))
+                .put(new JSONObject()
+                        .put("name", "早场考试")
+                        .put("date", "2026-12-30")
+                        .put("startTime", "8:30")
+                        .put("endTime", "10:30"));
+
+        List<ScheduleModels.Exam> merged = ExamStorage.mergeRows(null, incoming, "512");
+        List<ScheduleModels.Exam> sorted = ExamStorage.sorted(merged, LocalDateTime.parse("2026-12-30T08:00:00"));
+
+        assertEquals(2, sorted.size());
+        assertEquals("早场考试", sorted.get(0).name);
+        assertEquals("08:30", sorted.get(0).startTime);
+        assertEquals("10:30", sorted.get(0).endTime);
+        org.junit.Assert.assertTrue(ExamStorage.isFinished(
+                sorted.get(0), LocalDateTime.parse("2026-12-30T10:35:00")));
+        org.junit.Assert.assertFalse(ExamStorage.isFinished(
+                sorted.get(0), LocalDateTime.parse("2026-12-30T09:00:00")));
     }
 
     private ScheduleModels.Exam exam(String date, String endTime) {

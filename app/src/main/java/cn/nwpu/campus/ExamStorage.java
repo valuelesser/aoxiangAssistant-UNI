@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,12 +24,21 @@ import java.util.Set;
  */
 public final class ExamStorage {
     public static final String KEY_EXAMS = "schedule_exams";
+    public static final String KEY_LAST_SYNC = "last_success_exams";
     public static final String SHOW_EXAMS_KEY = "schedule_show_exams";
     public static final String EXAM_ID_PREFIX = "exam-";
     /** 考试块的固定强调色，与课程预设色板中的红色一致。 */
     public static final String EXAM_COLOR = "#E53935";
+    private static final long EXAM_STALE_MS = 6 * 60 * 60 * 1000L;
 
     private ExamStorage() {}
+
+    public static boolean needsWebRefresh(SharedPreferences store, long nowMillis) {
+        if (store == null) return true;
+        if (load(store).isEmpty()) return true;
+        long lastSync = store.getLong(KEY_LAST_SYNC, 0L);
+        return lastSync <= 0L || nowMillis - lastSync >= EXAM_STALE_MS;
+    }
 
     public static boolean showExams(SharedPreferences store) {
         return store.getBoolean(SHOW_EXAMS_KEY, true);
@@ -63,6 +73,7 @@ public final class ExamStorage {
     public static void saveRows(SharedPreferences store, JSONArray rows, String semesterId) {
         if (rows == null) return;
         save(store, mergeRows(load(store), rows, semesterId));
+        store.edit().putLong(KEY_LAST_SYNC, System.currentTimeMillis()).apply();
     }
 
     static List<ScheduleModels.Exam> mergeRows(List<ScheduleModels.Exam> existing,
@@ -82,6 +93,8 @@ public final class ExamStorage {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) continue;
             ScheduleModels.Exam exam = ScheduleModels.Exam.from(row);
+            exam.startTime = normalizeClock(exam.startTime);
+            exam.endTime = normalizeClock(exam.endTime);
             if (exam.name.isEmpty() || exam.date.isEmpty()) continue;
             exam.semesterId = targetSemester;
             if (!seen.add(identity(exam))) continue;
@@ -95,12 +108,26 @@ public final class ExamStorage {
                 exam.endTime, exam.location, exam.seat);
     }
 
-    /** 按日期与开始时间升序排列考试，供列表展示。 */
-    public static List<ScheduleModels.Exam> sorted(List<ScheduleModels.Exam> exams) {
-        List<ScheduleModels.Exam> out = new ArrayList<>(exams);
-        out.sort(java.util.Comparator.comparing((ScheduleModels.Exam exam) -> exam.date)
-                .thenComparing(exam -> exam.startTime));
-        return out;
+    /** 未结束的按开考时间升序，随后按结束时间倒序展示已考场次。 */
+    public static List<ScheduleModels.Exam> sorted(List<ScheduleModels.Exam> exams, LocalDateTime now) {
+        List<ScheduleModels.Exam> upcoming = new ArrayList<>();
+        List<ScheduleModels.Exam> finished = new ArrayList<>();
+        for (ScheduleModels.Exam exam : exams) {
+            if (isFinished(exam, now)) finished.add(exam);
+            else upcoming.add(exam);
+        }
+        Comparator<ScheduleModels.Exam> byDate = Comparator.comparing(exam -> exam.date);
+        upcoming.sort(byDate.thenComparing(exam -> timeOr(exam.startTime, exam.endTime)));
+        finished.sort(byDate.thenComparing((ScheduleModels.Exam exam) -> timeOr(exam.endTime, exam.startTime))
+                .thenComparing(exam -> timeOr(exam.startTime, "")).reversed());
+        upcoming.addAll(finished);
+        return upcoming;
+    }
+
+    private static LocalTime timeOr(String primary, String fallback) {
+        LocalTime time = parseTime(primary);
+        if (time == null) time = parseTime(fallback);
+        return time == null ? LocalTime.MIN : time;
     }
 
     /** Whether the exam has already ended at the supplied local time. */
@@ -262,12 +289,22 @@ public final class ExamStorage {
         }
     }
 
+    private static String normalizeClock(String value) {
+        LocalTime parsed = parseTime(value);
+        if (parsed == null) return value == null ? "" : value.trim();
+        return parsed.format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
     private static LocalTime parseTime(String value) {
         try {
             String cleaned = value == null ? "" : value.trim();
             if (cleaned.isEmpty()) return null;
-            if (cleaned.length() >= 8) cleaned = cleaned.substring(0, 5);
-            return LocalTime.parse(cleaned, DateTimeFormatter.ofPattern("HH:mm"));
+            int firstColon = cleaned.indexOf(':');
+            if (firstColon > 0) {
+                int secondColon = cleaned.indexOf(':', firstColon + 1);
+                if (secondColon > firstColon) cleaned = cleaned.substring(0, secondColon);
+            }
+            return LocalTime.parse(cleaned, DateTimeFormatter.ofPattern("H:mm"));
         } catch (Exception ignored) {
             return null;
         }

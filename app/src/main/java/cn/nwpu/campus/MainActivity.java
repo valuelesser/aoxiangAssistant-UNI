@@ -993,8 +993,8 @@ public class MainActivity extends Activity {
         content.addView(scroll);
         l.addView(pageHeader("事项", "考试、日程与清单"));
 
-        List<ScheduleModels.Exam> exams = ExamStorage.sorted(ExamStorage.load(store));
         LocalDateTime now = LocalDateTime.now();
+        List<ScheduleModels.Exam> exams = ExamStorage.sorted(ExamStorage.load(store), now);
         exams.removeIf(exam -> ExamStorage.isFinished(exam, now));
         LinearLayout examHeader = sectionHeader("考试信息");
         Button showAllExams = syncButton("全部", "查看全部考试");
@@ -3384,7 +3384,8 @@ public class MainActivity extends Activity {
         if (automatic) showAutomaticUpdateNotification("正在更新" + automationLabel(target));
         unifiedAuthTracker.reset();
         if (allowTokenSchedule && automatic && !activityVisible && "schedule".equals(target)
-                && AxxtSession.hasUsableToken(this, store)) {
+                && AxxtSession.hasUsableToken(this, store)
+                && !ExamStorage.needsWebRefresh(store, System.currentTimeMillis())) {
             startTokenScheduleCollection(automatic);
             return;
         }
@@ -3794,11 +3795,11 @@ public class MainActivity extends Activity {
                                 return;
                             }
                         } else if ("schedule_api_raw".equals(phase) && "schedule".equals(target)) {
+                            JSONObject semester = payload.optJSONObject("semester");
                             JSONObject schedulePayload = PortalApiParsers.schedulePayload(
-                                    payload.optJSONObject("semester"), payload.optJSONObject("printData"));
+                                    semester, payload.optJSONObject("printData"));
                             applyExamUpdate(payload.optJSONArray("examRows"),
-                                    payload.optJSONObject("semester") == null ? ""
-                                            : payload.optJSONObject("semester").optString("id"));
+                                    PortalApiParsers.scheduleSemesterId(semester));
                             handleCollectedSchedule(schedulePayload, false);
                             return;
                         } else if ("electricity_api_raw".equals(phase) && "electricity".equals(target)) {
