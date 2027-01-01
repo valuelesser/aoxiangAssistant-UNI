@@ -261,7 +261,7 @@ function parseBus(raw) {
       routeName:text(r.xlmc || r.XLMC || r.routeName || r.lineName || r.Name || r.name),
       date:date ? `${date[1]}-${pad(date[2])}-${pad(date[3])}` : '',
       departTime:clock(r.fcsj || r.FCSJ || r.sjd || r.SJD || r.departTime || r.time || r.Time),
-      fee:text(r.fy ?? r.FY ?? r.fee), driverPhone:text(r.yktyfddh || r.YKTYFDDH || r.driverPhone),
+      fee:text(r.fy ?? r.FY ?? r.fee), driverPhone:text(r.sjdh || r.SJDH || r.driverPhone || r.lxdh || r.LXDH || r.phone || r.tel),
     }
   })
   const trips = []

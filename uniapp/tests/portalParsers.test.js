@@ -134,3 +134,11 @@ test('student profile name survives common response wrappers without matching un
   })
   assert.equal(result.profileName,'包装学生')
 })
+
+test('bus driver phone never falls back to the card payment order number', () => {
+  const {bus} = parsePortalResult('bus', {
+    phase:'bus_api_raw', reservationsComplete:true,
+    reservations:{data:{list:[{yktyfddh:'payment-id'}, {YKTYFDDH:'other-id', SJDH:'123456'}]}},
+  })
+  assert.deepEqual(bus.reservations.map(row => row.driverPhone), ['', '123456'])
+})

@@ -15,7 +15,7 @@
 
 ## 下载
 
-- [Android v3.0.5 正式版 APK](https://github.com/Lorcas-Zephyr/aoxiang-assistant/releases/download/v3.0.5/aoxiang-assistant-v3.0.5.apk) 使用 `cn.nwpu.campus` 和原正式版签名，可覆盖安装翱翔助手 v3.0.4。本仓库的 Android v1.0.1 内测版使用另一包名，两者可并存。
+- [Android v3.0.6 正式版 APK](https://github.com/Lorcas-Zephyr/aoxiang-assistant/releases/download/v3.0.6/aoxiang-assistant-v3.0.6.apk) 使用 `cn.nwpu.campus` 和原正式版签名，可覆盖安装翱翔助手 v3.0.5。本仓库的 Android v1.0.1 内测版使用另一包名，两者可并存。
 - HarmonyOS NEXT v3.0.4（1000034）未签名 HAP 可从 [GitHub](https://github.com/valuelesser/aoxiangAssistant-UNI/releases/tag/v3.0.4-harmony.1000034) 或 [AtomGit](https://atomgit.com/valuelesser/aoxiangAssistant-UNI/releases) 下载。真机安装前需使用自己的调试证书及包含目标设备的调试 Profile 签名。 [华为真机签名说明](https://developer.huawei.com/consumer/cn/doc/app/agc-help-debug-overview-0000001955332054/)
 
 ## 本地开发
@@ -29,7 +29,7 @@ npm run dev:h5
 
 运行 `npm test` 和 `npm run type-check` 检查业务逻辑与类型，运行 `npm run build:h5` 将 H5 产物输出到 `dist/build/h5`。
 
-自 v3.0.5 起，Android 正式版由[原项目的 ovCompose 源码](https://github.com/Lorcas-Zephyr/aoxiang-assistant/tree/v3.0.5) 构建。本仓库保留 Android 与鸿蒙版共用的 [uni-app 工程](uniapp/README.md)，支持学期切换、只读课程列表和空闲教室查询。H5 和原 Android 内测版使用 `src/`，原鸿蒙适配代码保留在 `native/harmony/`。产品目标见 [RPD](RPD.md)，历史实现与验收记录见 [SPEC](SPEC.md)。
+自 v3.0.5 起，Android 正式版由[原项目的 ovCompose 源码](https://github.com/Lorcas-Zephyr/aoxiang-assistant/tree/v3.0.6) 构建。本仓库保留 Android 与鸿蒙版共用的 [uni-app 工程](uniapp/README.md)，支持学期切换、只读课程列表和空闲教室查询。H5 和原 Android 内测版使用 `src/`，原鸿蒙适配代码保留在 `native/harmony/`。产品目标见 [RPD](RPD.md)，历史实现与验收记录见 [SPEC](SPEC.md)。
 
 ## Android 本地打包（uni-app 版）
 
